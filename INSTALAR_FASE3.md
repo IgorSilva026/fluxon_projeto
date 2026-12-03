@@ -19,7 +19,7 @@ Para instalação nova, execute `database/schema.sql` e depois `database/migraca
 2. Em Categorias, crie “Serviços”.
 3. Em Regras de provisão, crie “Reserva de planejamento”, 20%, ativa.
 4. No Extrato, abra “Importar demonstração bancária simulada”, selecione conta/categoria e importe.
-5. O aplicativo cria entrada de R$ 2.500,00 e saída de R$ 420,00. O painel deve mostrar saldo disponível de **R$ 2.580,00** (saldo registrado de **R$ 3.080,00** menos reservas de **R$ 500,00**, ou 16% do saldo registrado).
+5. O aplicativo cria entrada de R$ 2.500,00 e saída de R$ 420,00. O painel deve mostrar saldo registrado de **R$ 3.080,00**, reservas de **R$ 500,00** e disponível de **R$ 2.580,00**.
 6. Repita a importação: zero novas movimentações, sem duplicação.
 7. Abra os detalhes da entrada para ver a reserva vinculada. Cadastre uma movimentação manual e edite descrição/valor/data; confira os totais.
 8. Aplique filtros e exporte PDF/XLSX. A exportação considera toda a consulta, até 10.000 registros, e não somente a página visível.

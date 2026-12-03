@@ -1,15 +1,6 @@
 <?php
 ob_start(); ?>
 
-<nav aria-label="Ajuda">
-    <p>
-        <a href="?p=painel">Voltar ao painel</a>
-        <a href="?p=suporte">Fale conosco</a>
-        <a href="?p=faq">Perguntas frequentes</a>
-        <a href="?p=sobre">Sobre</a>
-    </p>
-</nav>
-
 <?php if ($p === 'suporte'): ?>
 
 <h2>Fale conosco</h2>
@@ -298,10 +289,5 @@ ob_start(); ?>
 <?php endif; ?>
 
 <?php
-$titles = [
-    'suporte' => 'Ajuda e suporte',
-    'faq' => 'Perguntas frequentes',
-    'sobre' => 'Sobre o sistema',
-];
-
-card($titles[$p] ?? 'Ajuda e suporte', ob_get_clean());
+$pageContent = ob_get_clean();
+require __DIR__ . '/account_page.php';

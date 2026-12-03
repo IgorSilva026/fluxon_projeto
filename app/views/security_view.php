@@ -1,6 +1,16 @@
-<?php ob_start(); ?>
-<p><a href="?p=painel">Voltar ao painel</a> · <a href="?p=perfil">Minha conta</a></p>
-<h2>Política de senha</h2>
+<?php
+$shellName = $account['nome'];
+$shellTitle = 'Segurança e senha';
+ob_start();
+require __DIR__ . '/dashboard_header.php';
+?>
+<main class="dashboard-content profile-content">
+<nav class="profile-links" aria-label="Navegação da conta">
+    <a href="?p=painel">Voltar ao painel</a>
+    <a href="?p=perfil">Minha conta</a>
+</nav>
+<section aria-labelledby="senha-titulo">
+<h2 id="senha-titulo">Política de senha</h2>
 <ul id="politica-senha">
     <li>Use pelo menos 8 caracteres, incluindo maiúscula, minúscula, número e símbolo.</li>
     <li>O limite é de 72 bytes; caracteres acentuados podem ocupar mais de um byte.</li>
@@ -24,5 +34,6 @@
 <p>Sua conta utiliza o Google e ainda não tem senha local. Para definir uma senha com confirmação por e-mail, utilize a
     recuperação.</p>
 <?php endif; ?>
-<p><a href="?p=recuperar">Esqueci minha senha ou quero definir uma senha</a></p>
-<?php card('Segurança', ob_get_clean()); ?>
+<p><a class="account-link" href="?p=recuperar">Esqueci minha senha ou quero definir uma senha</a></p>
+</section></main></div></div>
+<?php view($shellTitle, ob_get_clean()); ?>

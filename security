@@ -1,0 +1,9 @@
+ServerName localhost
+
+<DirectoryMatch "^/var/www/html/(tests|database|\.git)">
+    Require all denied
+</DirectoryMatch>
+
+<FilesMatch "^\.">
+    Require all denied
+</FilesMatch>

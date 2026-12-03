@@ -20,10 +20,13 @@ $shellInitial = function_exists('mb_strtoupper') ? mb_strtoupper($shellInitial,'
         <header class="dashboard-topbar">
             <h1 id="finance-main" tabindex="-1"><?= e($shellTitle) ?></h1>
             <div class="dashboard-topbar-actions">
-                <?= $shellActions ?? '' ?>
                 <?php if ($p==='perfil'): ?>
                     <a href="#notificacoes">Notificações</a>
                 <?php endif; ?>
                 <a class="dashboard-avatar" href="<?= $p==='perfil'?'#perfil':'?p=perfil' ?>" aria-label="<?= $p==='perfil'?'Seu perfil':'Abrir configurações' ?>"><?= e($shellInitial) ?></a>
+                <form method="post" action="?p=painel">
+                    <input type="hidden" name="csrf" value="<?= e(csrf()) ?>">
+                    <button type="submit" class="account-exit">Sair da conta</button>
+                </form>
             </div>
         </header>

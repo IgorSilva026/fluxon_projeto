@@ -2,16 +2,17 @@
 
 require_once __DIR__ . '/../services/FinanceInput.php';
 require_once __DIR__ . '/../services/FinanceReport.php';
-require_once __DIR__ . '/../services/PainelService.php';
 require_once __DIR__ . '/../repositories/FinanceRepository.php';
 
 if (empty($_SESSION['uid'])) {
     go('login');
 }
 $owner = (int) $_SESSION['uid'];
+$sessionQueryStart = hrtime(true);
 $lookup = $db->prepare('SELECT nome,email,email_verificado_em,versao_sessao FROM users WHERE id=?');
 $lookup->execute([$owner]);
 $user = $lookup->fetch();
+    recordLoadTime('validacao', $sessionQueryStart);
 if (!$user || !$user['email_verificado_em'] || (int) $user['versao_sessao'] !== ($_SESSION['versao_sessao'] ?? -1)) {
     session_destroy();
     go('login');
@@ -47,7 +48,7 @@ try {
         }
         if ($p === 'painel') {
             session_destroy();
-            go('inicio');
+            go('login');
         }
         $action = $post('acao');
         $id = FinanceInput::id($post('id'),true);
@@ -79,11 +80,20 @@ try {
             $p === 'cadastros' ? ['grupo'=>$group] : []),true,303);
         exit();
     }
+    $dashboardDataStart = hrtime(true);
+    $stepStart = hrtime(true);
     $db->beginTransaction();
+    recordLoadTime('abrir', $stepStart);
     $inTransaction = true;
+    $stepStart = hrtime(true);
     $db->exec('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY');
+    recordLoadTime('isolamento', $stepStart);
+    $stepStart = hrtime(true);
     $accounts = $repo->catalog('contas');
+    recordLoadTime('contas', $stepStart);
+    $stepStart = hrtime(true);
     $categories = $repo->catalog('categorias');
+    recordLoadTime('categorias', $stepStart);
     if ($p === 'cadastros') {
         $items = $group === 'contas' ? $accounts : ($group === 'categorias' ? $categories : $repo->catalog('regras'));
         if ($id = FinanceInput::id($get('editar'),true)) {
@@ -111,19 +121,22 @@ try {
         $filters = FinanceInput::filters($_GET);
         $accountName = $filters['conta'] ? $repo->item('contas',$filters['conta'])['name'] : 'Todas';
         $categoryName = $filters['categoria'] ? $repo->item('categorias',$filters['categoria'])['name'] : 'Todas';
+        $stepStart = hrtime(true);
         $totals = $repo->totals($filters);
+        recordLoadTime('totais', $stepStart);
         if ($p === 'painel') {
-            $today = date('Y-m-d');
-            $account = $filters['conta'];
-            $scope = $account ? ['conta'=>(string) $account] : [];
-            [$balance,$reserved] = $repo->balances($account);
-            $monthFilters = FinanceInput::filters(['de'=>substr($today,0,8).'01','ate'=>$today,'status'=>'ativos'] + $scope);
-            $month = $repo->totals($monthFilters);
-            $expenses = $repo->chart($monthFilters,'categories');
-            $weeks = PainelService::semanas(
-                $repo->daily((new DateTimeImmutable($today))->modify('-34 days')->format('Y-m-d'),$today,$account),$today);
-            $due = $repo->due($account,$today);
-            $recent = $repo->rows(FinanceInput::filters($scope),0,6)->fetchAll();
+            $stepStart = hrtime(true);
+            [$balance,$reserved] = $repo->balances($filters['conta']);
+            recordLoadTime('saldo', $stepStart);
+            $stepStart = hrtime(true);
+            $monthly = array_reverse($repo->chart($filters,'months'));
+            recordLoadTime('meses', $stepStart);
+            $stepStart = hrtime(true);
+            $expenses = $repo->chart($filters,'categories');
+            recordLoadTime('despesas', $stepStart);
+            $stepStart = hrtime(true);
+            $due = $repo->due($filters['conta']);
+            recordLoadTime('vencimentos', $stepStart);
         } else {
             $maxPage = max(1,(int) ceil($totals['total']/FinanceRepository::PAGE_SIZE));
             $page = min(FinanceInput::id($get('pagina'),true) ?? 1,$maxPage);
@@ -155,7 +168,10 @@ try {
             $entries = $repo->rows($filters,($page-1)*FinanceRepository::PAGE_SIZE,FinanceRepository::PAGE_SIZE)->fetchAll();
         }
     }
+    $stepStart = hrtime(true);
     $db->commit();
+    recordLoadTime('fechar', $stepStart);
+    recordLoadTime('dados', $dashboardDataStart);
     $inTransaction = false;
 } catch (Throwable $ex) {
     if ($inTransaction && $db->inTransaction()) {
@@ -184,4 +200,4 @@ try {
         exit();
     }
 }
-require __DIR__ . '/../views/' . ($p === 'painel' && $err === '' ? 'painel_view.php' : 'finance_view.php');
+require __DIR__ . '/../views/finance_view.php';

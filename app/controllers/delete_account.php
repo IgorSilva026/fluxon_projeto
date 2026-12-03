@@ -30,7 +30,7 @@ try {
                     !enviar(
                         $issued['email'],
                         'Confirmação de exclusão da conta Fluxon',
-                        "Você solicitou excluir sua conta Fluxon.\nCódigo de confirmação: {$issued['codigo']}\nVálido por dez minutos e até cinco tentativas.\nVolte à tela Excluir conta, informe o código e confirme a exclusão.\nSe não solicitou, não compartilhe este código e contate a equipe.",
+                        EmailTemplate::security('delete', $issued['codigo']),
                     )
                 ) {
                     $service->cancelDelivery($owner, $issued['hash']);

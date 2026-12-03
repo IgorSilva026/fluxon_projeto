@@ -9,7 +9,8 @@ final class FinanceRepository
 
     private function query(string $sql, array $params = []): PDOStatement
     {
-        $q = $this->db->prepare($sql);
+        // Cada comando deste método é executado uma única vez.
+        $q = $this->db->prepare($sql, [PDO::PGSQL_ATTR_DISABLE_PREPARES => true]);
         $q->execute([$this->owner, ...$params]);
         return $q;
     }
@@ -97,14 +98,8 @@ final class FinanceRepository
                 return;
             }
             $column = $group === 'contas' ? 'account_id' : 'category_id';
-            $links = $this->query("SELECT COUNT(*) AS total, COUNT(*) FILTER (WHERE reversed_at IS NOT NULL) AS reversed
-                FROM finance_entries WHERE user_id=? AND $column=?",[$id])->fetch();
-            if ((int) $links['total'] > 0) {
-                $what = $group === 'contas' ? 'esta conta' : 'esta categoria';
-                throw new DomainException(sprintf(
-                    'Não é possível excluir %s: há %d movimentação(ões) vinculada(s)%s. Exclua as movimentações manuais; as importadas só podem ser estornadas e continuam no histórico.',
-                    $what,(int) $links['total'],
-                    (int) $links['reversed'] > 0 ? ', sendo ' . (int) $links['reversed'] . ' estornada(s)' : ''));
+            if ($this->query("SELECT 1 FROM finance_entries WHERE user_id=? AND $column=? LIMIT 1",[$id])->fetchColumn()) {
+                throw new DomainException('O registro tem transações vinculadas e não pode ser excluído.');
             }
             $this->query("DELETE FROM $table WHERE user_id=? AND id=?",[$id]);
         });
@@ -284,16 +279,26 @@ final class FinanceRepository
 
     public function balances(?int $account): array
     {
-        $extra = $account ? ' AND id=?' : '';
-        $byAccount = $account ? ' AND t.account_id=?' : '';
-        $params = $account ? [$account] : [];
-        $opening = $this->query('SELECT COALESCE(SUM(opening_cents),0) FROM finance_accounts WHERE user_id=?'.$extra,$params)->fetchColumn();
-        $net = $this->query("SELECT COALESCE(SUM(CASE WHEN t.kind='entrada' THEN t.amount_cents ELSE -t.amount_cents END),0)
-            FROM finance_entries t WHERE t.user_id=? AND t.reversed_at IS NULL".$byAccount,$params)->fetchColumn();
-        $reserved = $this->query('SELECT COALESCE(SUM(r.amount_cents),0) FROM finance_reserves r
-            JOIN finance_entries t ON t.user_id=r.user_id AND t.id=r.entry_id
-            WHERE t.user_id=? AND t.reversed_at IS NULL AND r.released_at IS NULL'.$byAccount,$params)->fetchColumn();
-        return [(int) $opening + (int) $net,(int) $reserved];
+        $row = $this->query("WITH scope AS (SELECT CAST(? AS BIGINT) AS owner_id, CAST(? AS BIGINT) AS account_id),
+            opening AS (
+                SELECT COALESCE(SUM(a.opening_cents),0) AS cents
+                FROM finance_accounts a CROSS JOIN scope s
+                WHERE a.user_id=s.owner_id AND (s.account_id IS NULL OR a.id=s.account_id)
+            ), active_entries AS (
+                SELECT t.user_id,t.id,t.kind,t.amount_cents
+                FROM finance_entries t CROSS JOIN scope s
+                WHERE t.user_id=s.owner_id AND t.reversed_at IS NULL
+                  AND (s.account_id IS NULL OR t.account_id=s.account_id)
+            )
+            SELECT (SELECT cents FROM opening) + COALESCE((
+                SELECT SUM(CASE WHEN kind='entrada' THEN amount_cents ELSE -amount_cents END)
+                FROM active_entries
+            ),0) AS balance, COALESCE((
+                SELECT SUM(r.amount_cents) FROM finance_reserves r
+                JOIN active_entries t ON t.user_id=r.user_id AND t.id=r.entry_id
+                WHERE r.released_at IS NULL
+            ),0) AS reserved", [$account])->fetch();
+        return [(int) $row['balance'], (int) $row['reserved']];
     }
 
     public function chart(array $f, string $group): array
@@ -309,25 +314,13 @@ final class FinanceRepository
             " GROUP BY $expr ORDER BY $order",$params)->fetchAll();
     }
 
-    /** Reservas ativas com vencimento até 7 dias depois de $today (inclui as vencidas). */
-    public function due(?int $account, ?string $today = null): array
+    public function due(?int $account): array
     {
-        $today ??= date('Y-m-d'); // usa o fuso do PHP, o mesmo das demais telas
         $extra = $account ? ' AND t.account_id=?' : '';
         return $this->query('SELECT r.purpose,r.due_date,r.amount_cents FROM finance_reserves r
             JOIN finance_entries t ON t.user_id=r.user_id AND t.id=r.entry_id
             WHERE t.user_id=? AND t.reversed_at IS NULL AND r.released_at IS NULL AND r.amount_cents>0
-              AND r.due_date<=?::date+7' . $extra . ' ORDER BY r.due_date,r.id LIMIT 10',
-            $account ? [$today,$account] : [$today])->fetchAll();
-    }
-
-    /** Entradas e saídas confirmadas somadas por dia no intervalo (para o gráfico semanal). */
-    public function daily(string $from, string $to, ?int $account): array
-    {
-        $extra = $account ? ' AND t.account_id=?' : '';
-        return $this->query('SELECT t.occurred_on,t.kind,COALESCE(SUM(t.amount_cents),0) AS total
-            FROM finance_entries t WHERE t.user_id=? AND t.reversed_at IS NULL
-              AND t.occurred_on BETWEEN ?::date AND ?::date' . $extra . ' GROUP BY t.occurred_on,t.kind',
-            $account ? [$from,$to,$account] : [$from,$to])->fetchAll();
+              AND r.due_date<=CURRENT_DATE+7' . $extra . ' ORDER BY r.due_date,r.id LIMIT 10',
+            $account ? [$account] : [])->fetchAll();
     }
 }

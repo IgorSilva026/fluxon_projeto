@@ -19,13 +19,3 @@ Renderização PHP das rotas e testes automatizados executados em ambiente isola
 
 ## Configurações
 A tela de perfil usa o mesmo menu e cabeçalho das telas financeiras, com cartões e campos que se adaptam à largura da janela. Os formulários e as regras de gravação foram preservados.
-
-## Painel (layout do protótipo)
-
-O painel (`?p=painel`) segue o protótipo: saldo disponível em destaque, cartão de reservas ativas, fluxo de caixa das últimas 5 semanas e tabela de próximos lançamentos. Ele usa só os dados confirmados do módulo financeiro, sem tabela própria.
-
-- `app/views/painel_view.php`: tela do painel. As demais telas continuam em `finance_view.php`.
-- `app/services/PainelService.php`: semanas do gráfico, escala do eixo e percentuais (sem banco, com teste em `tests/painel_service.php`).
-- `assets/css/painel.css`: estilos, com as variáveis de tema e de tamanho de fonte do aplicativo.
-- Saldo disponível = saldo registrado − reservas ativas. O percentual do cartão de reservas é a parcela do saldo registrado reservada.
-- Não há contas a pagar nem recebimentos futuros no módulo, então o gráfico mostra o que já aconteceu e a tabela lista reservas com vencimento até 7 dias (ou vencidas) e as últimas movimentações.

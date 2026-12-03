@@ -206,7 +206,6 @@ require __DIR__ . '/dashboard_header.php';
                 <?php financeChart($monthly,'Entradas e saídas por mês (até 12 meses mais recentes da consulta)'); ?>
                 <?php financeChart($expenses,'Saídas por categoria (até 10 categorias com maior valor)'); ?>
             </section>
-            <form method="post"><?php ft(); ?><button class="btn sec" type="submit">Sair da conta</button></form>
         <?php else: ?>
             <nav class="finance-nav" aria-label="Operações">
                 <a href="<?= e(financeUrl('movimentacao')) ?>">Nova movimentação</a>
