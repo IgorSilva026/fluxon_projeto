@@ -2,8 +2,16 @@
 // Segredos ficam em .env (ou config.local.php). Ambos são ignorados pelo Git.
 // Ordem: valores padrão < config.local.php < .env
 $defaults = [
+    // API REST do Supabase. A chave SECRETA só pode existir aqui (servidor), nunca no navegador.
+    'supabase' => [
+        'url' => '', // https://SEU_REF.supabase.co  (Project Settings > API)
+        'key' => '', // sb_secret_... (ou service_role legada)
+    ],
+    // LEGADO (transição): conexão direta PDO, usada só pelos módulos ainda não migrados
+    // para a API (perfil, financeiro, segurança, avaliação, suporte, exclusão de conta).
+    // 'legacy' fica true apenas quando DB_HOST estiver preenchido.
     'db' => [
-        // Supabase: copie host/usuário da tela Connect > Session pooler.
+        'legacy' => false,
         'dsn' => 'pgsql:host=localhost;port=5432;dbname=postgres;sslmode=require',
         'user' => 'postgres',
         'pass' => '',
@@ -52,7 +60,13 @@ if (is_file($arquivoEnv)) {
 }
 $tem = fn($k) => isset($env[$k]) && $env[$k] !== '';
 
+foreach (['SUPABASE_URL' => 'url', 'SUPABASE_SECRET_KEY' => 'key'] as $k => $c) {
+    if ($tem($k)) {
+        $cfg['supabase'][$c] = $env[$k];
+    }
+}
 if ($tem('DB_HOST')) {
+    $cfg['db']['legacy'] = true;
     $cfg['db']['dsn'] = sprintf(
         'pgsql:host=%s;port=%s;dbname=%s;sslmode=%s',
         $env['DB_HOST'],

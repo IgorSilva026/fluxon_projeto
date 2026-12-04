@@ -1,139 +1,72 @@
 <?php
-// Diagnóstico da conexão com o Supabase. Uso (na raiz do projeto):
-//   C:\xampp\php\php.exe tests\conexao.php
-// Não imprime a senha. Pode colar a saída para pedir ajuda.
+// Diagnóstico da API do Supabase. Uso (na raiz do projeto): php tests/conexao.php
+// Não imprime a chave. Pode colar a saída para pedir ajuda.
 $ok = fn($m) => print "[OK]    $m\n";
 $aviso = fn($m) => print "[AVISO] $m\n";
-$erro = function ($m) {
+$falhas = 0;
+$erro = function ($m) use (&$falhas) {
     print "[ERRO]  $m\n";
-    $GLOBALS['falhas'] = ($GLOBALS['falhas'] ?? 0) + 1;
+    $falhas++;
 };
 $raiz = dirname(__DIR__);
-print "== Diagnóstico de conexão Fluxon ==\n";
+print "== Diagnóstico da API Supabase (Fluxon) ==\n";
 
-// 1) Extensão do PHP
-$ini = php_ini_loaded_file() ?: '(nenhum php.ini carregado)';
-if (!extension_loaded('pdo_pgsql')) {
-    $erro("A extensão pdo_pgsql NÃO está ativa neste PHP. Abra $ini, tire o ';' de 'extension=pdo_pgsql' e 'extension=pgsql', salve e reinicie o Apache. Confirme com: php -m | findstr pgsql");
+if (!extension_loaded('curl')) {
+    $erro('A extensão curl NÃO está ativa. Ative "extension=curl" no php.ini e reinicie o Apache.');
     exit(1);
 }
-$ok('Extensão pdo_pgsql ativa (' . PHP_VERSION . ')');
-
-// 2) Origem da configuração
-$temEnv = is_file("$raiz/.env");
-$temLocal = is_file("$raiz/config.local.php");
-$temEnv ? $ok('Arquivo .env encontrado') : $aviso('Arquivo .env NÃO encontrado em ' . $raiz . ' (copie .env.example para .env)');
-if ($temLocal) {
-    $aviso('config.local.php também existe; o .env tem prioridade quando preenchido.');
-}
+$ok('Extensão curl ativa (PHP ' . PHP_VERSION . ')');
+is_file("$raiz/.env") ? $ok('Arquivo .env encontrado') : $aviso('Arquivo .env NÃO encontrado (copie .env.example para .env)');
 if (is_file("$raiz/.env.txt")) {
-    $erro('Existe .env.txt: o Bloco de Notas salvou com extensão errada. Renomeie para .env');
+    $erro('Existe .env.txt: o editor salvou com extensão errada. Renomeie para .env');
 }
-$C = require "$raiz/config.php";
-$dsn = $C['db']['dsn'];
-$user = $C['db']['user'];
-$pass = $C['db']['pass'];
-$d = [];
-foreach (explode(';', substr($dsn, strlen('pgsql:'))) as $par) {
-    [$k, $v] = array_pad(explode('=', $par, 2), 2, '');
-    $d[$k] = $v;
-}
-$host = $d['host'] ?? '';
-$port = (int) ($d['port'] ?? 5432);
-$db = $d['dbname'] ?? '';
-print "        host=$host porta=$port banco=$db usuário=$user senha=" . strlen($pass) . " caracteres\n";
 
-// 3) Conferência dos valores (erros comuns)
-if ($host === '' || $host === 'localhost') {
-    $erro('DB_HOST vazio ou "localhost": preencha com o host do Session pooler (Supabase > Connect).');
+$C = require "$raiz/config.php";
+$url = rtrim($C['supabase']['url'], '/');
+$key = $C['supabase']['key'];
+if ($url === '' || $key === '') {
+    $erro('SUPABASE_URL e/ou SUPABASE_SECRET_KEY vazios no .env.');
+    exit(1);
 }
-if (preg_match('~^https?://~i', $host)) {
-    $erro('DB_HOST não pode começar com https://. A URL "xxx.supabase.co" é da API, não do banco. Use o host do Session pooler: aws-0-REGIAO.pooler.supabase.com');
+if (!preg_match('~^https://[a-z0-9]{20}\.supabase\.co$~i', $url)) {
+    $aviso('SUPABASE_URL não parece "https://SEU_REF.supabase.co" (sem /rest/v1 no final).');
 }
-if (preg_match('~^[a-z0-9]{20}\.supabase\.co$~i', $host)) {
-    $erro('Este host é o da API (REF.supabase.co). Para o banco use o host de Connect > Session pooler.');
+print '        url=' . $url . ' chave=' . strlen($key) . " caracteres\n";
+
+// Chave errada é o erro mais comum: publishable/anon não lê nada (RLS) e não pode ficar no servidor como "secreta".
+if (str_starts_with($key, 'sb_publishable_')) {
+    $erro('Esta é a chave PUBLISHABLE. Use a SECRETA (sb_secret_...) em Project Settings > API Keys.');
 }
-if (preg_match('~^db\.[a-z0-9]+\.supabase\.co$~i', $host)) {
-    $aviso('Host de conexão direta: só funciona com IPv6. Se falhar, troque pelo Session pooler (porta 5432).');
+if (str_starts_with($key, 'eyJ')) {
+    $partes = explode('.', $key);
+    $papel = json_decode((string) base64_decode(strtr($partes[1] ?? '', '-_', '+/')), true)['role'] ?? '?';
+    $papel === 'service_role'
+        ? $aviso('Chave legada service_role (JWT). Funciona, mas prefira a nova chave sb_secret_....')
+        : $erro("Esta chave JWT tem o papel '$papel'. Use a service_role ou uma chave sb_secret_....");
 }
-if (str_ends_with($host, '.pooler.supabase.com') && !str_contains($user, '.')) {
-    $erro('No pooler o usuário deve ser "postgres.SEU_PROJECT_REF" (com o ponto e o código do projeto), não só "' . $user . '".');
-}
-if ($user !== '' && !str_starts_with($user, 'postgres')) {
-    $erro('DB_USER deve começar com "postgres" (ex.: postgres.SEU_PROJECT_REF).');
-}
-if (str_starts_with($pass, 'sb_') || str_starts_with($pass, 'eyJ')) {
-    $erro('DB_PASS parece uma CHAVE DE API (sb_... / eyJ...). Use a SENHA DO BANCO (Project Settings > Database > Reset database password).');
-}
-if ($pass === '' || preg_match('~SENHA_DO_BANCO|SUA_SENHA|COLE_AQUI~', $pass)) {
-    $erro('DB_PASS vazio ou ainda com texto de exemplo.');
-}
-if ($port === 6543) {
-    $erro('Porta 6543 é o Transaction pooler e quebra o PDO. Use 5432 (Session pooler).');
-}
-if ($db !== '' && $db !== 'postgres') {
-    $aviso("DB_NAME=$db. No Supabase o banco padrão se chama 'postgres'; só use outro nome se ele existir.");
-}
-if (!empty($GLOBALS['falhas'])) {
+if ($falhas) {
     print "\nCorrija os itens acima no .env e rode de novo.\n";
     exit(1);
 }
 
-// 4) Rede
-$ip = gethostbyname($host);
-if ($ip === $host && !filter_var($host, FILTER_VALIDATE_IP)) {
-    $aaaa = function_exists('dns_get_record') ? @dns_get_record($host, DNS_AAAA) : [];
-    $erro($aaaa
-        ? "O host $host só tem endereço IPv6 e sua rede/PC não resolve IPv6. Use o host do Session pooler."
-        : "Não consegui resolver o host '$host' (DNS). Confira se copiou o host inteiro, sem espaços, e se há internet.");
-    exit(1);
-}
-$ok("Host resolvido ($ip)");
-$s = @fsockopen($host, $port, $en, $es, 6);
-if (!$s) {
-    $erro("Não consegui abrir a porta $port em $host ($es). Verifique firewall/antivírus/rede da faculdade (bloqueio de porta 5432) ou tente outra rede.");
-    exit(1);
-}
-fclose($s);
-$ok("Porta $port acessível");
-
-// 5) Login no banco
-try {
-    $pdo = new PDO($dsn, $user, $pass, [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION, PDO::ATTR_TIMEOUT => 8]);
-} catch (PDOException $e) {
-    $m = str_replace($pass, '***', $e->getMessage());
-    print "[ERRO]  Falha ao autenticar: " . trim(preg_replace('~\s+~', ' ', $m)) . "\n";
-    if (stripos($m, 'tenant or user not found') !== false) {
-        print "        -> Usuário/projeto/região não batem. Confirme DB_USER=postgres.SEU_REF e que o DB_HOST é da MESMA região/projeto (copie de Connect > Session pooler).\n";
-    } elseif (stripos($m, 'password authentication failed') !== false || $e->getCode() === '28P01') {
-        print "        -> Senha do banco incorreta. Redefina em Project Settings > Database e atualize DB_PASS.\n";
-    } elseif (stripos($m, 'does not exist') !== false) {
-        print "        -> O banco '$db' não existe. Use DB_NAME=postgres.\n";
-    } elseif (stripos($m, 'ssl') !== false) {
-        print "        -> Problema de SSL. Mantenha DB_SSLMODE=require.\n";
-    } elseif (stripos($m, 'timeout') !== false || stripos($m, 'unreachable') !== false) {
-        print "        -> Rede sem acesso (IPv6/firewall). Use o Session pooler e teste em outra rede.\n";
+require_once "$raiz/app/services/SupabaseClient.php";
+$sb = new SupabaseClient($url, $key, 8);
+$tenta = function (string $rotulo, callable $fn) use ($ok, $erro) {
+    try {
+        $fn();
+        $ok($rotulo);
+    } catch (SupabaseException $e) {
+        $dica = match (true) {
+            $e->status() === 0 => 'sem rede/DNS/TLS (curl ' . $e->pgCode() . '): confira a URL e a internet; no XAMPP/Windows, configure curl.cainfo no php.ini.',
+            in_array($e->status(), [401, 403], true) => 'chave recusada ou sem permissão. Use a chave SECRETA e rode database/schema.sql e migracao_api_auth.sql.',
+            $e->status() === 404 => 'tabela/função não existe: rode database/schema.sql e database/migracao_api_auth.sql no SQL Editor.',
+            default => 'resposta da API inesperada.',
+        };
+        $erro("$rotulo -> " . $e->logLine() . "\n        $dica");
     }
-    exit(1);
-}
-$ok('Conectado como ' . $pdo->query('SELECT current_user')->fetchColumn());
-
-// 6) Tabelas
-$esperadas = ['users', 'tokens', 'user_profiles', 'user_reviews', 'account_deletion_tokens'];
-$q = $pdo->query("SELECT c.relname, c.relrowsecurity FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname='public' AND c.relkind='r'");
-$achadas = [];
-foreach ($q as $r) {
-    $achadas[$r['relname']] = $r['relrowsecurity'];
-}
-$faltam = array_diff($esperadas, array_keys($achadas));
-if ($faltam) {
-    print '[ERRO]  Tabelas ausentes: ' . implode(', ', $faltam) . "\n        -> Cole database/schema.sql no SQL Editor do Supabase e execute.\n";
-    exit(1);
-}
-$ok('Tabelas do Fluxon presentes');
-foreach ($esperadas as $t) {
-    if (!$achadas[$t]) {
-        $aviso("RLS desligado em $t: rode o schema.sql de novo (ele liga o RLS).");
-    }
-}
-print "\nTudo certo: o PHP está conectado ao banco.\n";
+};
+$tenta('Leitura da tabela users', fn() => $sb->select('users', ['select' => 'id', 'limit' => 1]));
+$tenta('Função fluxon_token_reset_valido', fn() => $sb->rpc('fluxon_token_reset_valido', ['p_hash' => str_repeat('0', 64)]));
+$tenta('Função fluxon_limitar_reset', fn() => $sb->rpc('fluxon_limitar_reset', ['p_user_id' => 0]));
+print $falhas ? "\nFalhas: $falhas\n" : "\nTudo certo: o PHP fala com o Supabase pela API.\n";
+exit($falhas ? 1 : 0);
