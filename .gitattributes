@@ -1,0 +1,6 @@
+# Excluir configurações privadas e logs dos pacotes gerados com git archive.
+.env export-ignore
+.env.* export-ignore
+.env.example -export-ignore
+config.local.php export-ignore
+*.log export-ignore

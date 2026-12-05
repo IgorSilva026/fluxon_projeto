@@ -64,3 +64,7 @@ Os códigos de segurança, a recuperação de senha e a confirmação de exclus�
 5. Atualize a página com Ctrl+F5. Envie uma avaliação fictícia e confira a caixa institucional e o Reply-To. A confirmação em tela significa aceitação pelo servidor SMTP, não garante entrega na caixa de entrada.
 
 Execute `composer test`: inclui validação do fluxo de avaliação por e-mail e dos templates, sem enviar mensagens reais. Configure o SMTP para testar a entrega em sua máquina.
+
+## Gerar o ZIP de distribuição
+
+Na raiz do repositório, execute `git archive --format=zip --prefix=fluxon_projeto/ -o Fluxon_Distribuicao.zip HEAD`. O pacote usa o commit atual e as exclusões de distribuição do projeto. Na instalação, configure os valores locais a partir dos arquivos de exemplo e execute `composer install`.

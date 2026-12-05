@@ -211,9 +211,16 @@ require __DIR__ . '/dashboard_header.php';
                 <?php endif; endforeach; ?>
                 <?php if ($balance-$reserved<0): ?><p role="alert" class="err">Saldo disponível negativo: o planejamento supera os recursos registrados.</p><?php endif; ?>
                 <?php foreach (['Reservas vencidas'=>$overdue,'Reservas que vencem nos próximos 7 dias'=>$due] as $heading=>$reserves): ?>
-                    <?php if ($reserves): ?><h3><?= e($heading) ?></h3><ul>
-                        <?php foreach ($reserves as $r): ?><li><?= e($r['purpose'].' — '.$r['due_date'].' — '.$money($r['amount_cents'])) ?></li><?php endforeach; ?>
-                    </ul><?php endif; ?>
+                    <?php if ($reserves): ?>
+                        <h3><?= e($heading) ?> (<?= count($reserves) ?>)</h3>
+                        <?php foreach (array_chunk($reserves, 10) as $chunkIndex=>$chunk): ?>
+                            <?php if ($chunkIndex === 1): ?><details><summary>Ver as demais reservas (<?= count($reserves)-10 ?>)</summary><?php endif; ?>
+                            <ul>
+                                <?php foreach ($chunk as $r): ?><li><?= e($r['purpose'].' — '.$r['due_date'].' — '.$money($r['amount_cents'])) ?></li><?php endforeach; ?>
+                            </ul>
+                        <?php endforeach; ?>
+                        <?php if (count($reserves)>10): ?></details><?php endif; ?>
+                    <?php endif; ?>
                 <?php endforeach; ?>
             </section>
             <section><h2>Gráficos da consulta</h2>

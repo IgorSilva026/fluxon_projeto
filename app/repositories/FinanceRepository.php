@@ -325,7 +325,7 @@ final class FinanceRepository
         return $this->query('SELECT r.purpose,r.due_date,r.amount_cents FROM finance_reserves r
             JOIN finance_entries t ON t.user_id=r.user_id AND t.id=r.entry_id
             WHERE t.user_id=? AND t.reversed_at IS NULL AND r.released_at IS NULL AND r.amount_cents>0
-              AND ' . $period . $extra . ' ORDER BY r.due_date,r.id LIMIT 10',
+              AND ' . $period . $extra . ' ORDER BY r.due_date,r.id',
             $account ? [$account] : [])->fetchAll();
     }
 }

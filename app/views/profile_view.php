@@ -135,10 +135,6 @@ require __DIR__ . '/dashboard_header.php';
                         </label>
                         <?php endif; ?>
                     </details>
-
-                    <button class="save" type="submit">
-                        Salvar alterações
-                    </button>
                 </section>
 
                 <section class="settings-card">
@@ -164,10 +160,6 @@ require __DIR__ . '/dashboard_header.php';
                     <small class="note">
                         Para aplicar percentuais às entradas, configure <a href="?p=cadastros&amp;grupo=regras">Regras de provisão</a>. As regras financeiras são independentes desta referência fiscal.
                     </small>
-
-                    <button class="save" type="submit">
-                        Salvar configurações fiscais
-                    </button>
                 </section>
 
                 <section class="settings-card" id="notificacoes">
@@ -244,30 +236,29 @@ require __DIR__ . '/dashboard_header.php';
                         As preferências são salvas. O envio de alertas
                         financeiros ainda não está integrado.
                     </small>
-
-                    <button class="save" type="submit">
-                        Salvar preferências
-                    </button>
                 </section>
 
-                <section class="plan">
-                    <small>Plano ilustrativo</small>
-                    <span class="badge">Demo</span>
-
-                    <h2>Fluxon Pro</h2>
-
-                    <p>R$ 49,90/mês · Exemplo de assinatura</p>
-
-                    <button type="button" id="manage-plan">
-                        Gerenciar assinatura
-                    </button>
-
-                    <p id="plan-info" hidden>
-                        Este projeto ainda não possui cobrança
-                        ou assinatura integrada.
-                    </p>
-                </section>
+                <p>O salvamento inclui o perfil, as configurações fiscais e as preferências de notificações.</p>
+                <button class="save" type="submit">Salvar todas as alterações</button>
             </form>
+
+            <section class="plan">
+                <small>Plano ilustrativo</small>
+                <span class="badge">Demo</span>
+
+                <h2>Fluxon Pro</h2>
+
+                <p>R$ 49,90/mês · Exemplo de assinatura</p>
+
+                <button type="button" id="manage-plan">
+                    Gerenciar assinatura
+                </button>
+
+                <p id="plan-info" hidden>
+                    Este projeto ainda não possui cobrança
+                    ou assinatura integrada.
+                </p>
+            </section>
             <section class="settings-card">
                 <h2>Outras configurações</h2>
 

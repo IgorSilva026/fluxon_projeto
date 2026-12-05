@@ -33,6 +33,7 @@ $edit = null;
 $detail = null;
 $filters = FinanceInput::filters([]);
 $statementArgs = [];
+$movementReturn = [];
 $inTransaction = false;
 
 function financeUrl(string $route, array $args = []): string
@@ -58,6 +59,15 @@ try {
         }
         $action = $post('acao');
         $id = FinanceInput::id($post('id'),true);
+        if ($p === 'movimentacao' && $action === 'liberar') {
+            // A URL dos detalhes identifica a movimentação; o POST identifica a reserva.
+            $entryId = FinanceInput::id($get('id'),true);
+            if ($entryId !== null) {
+                $movementReturn = ['id'=>$entryId];
+            }
+        } elseif ($p === 'movimentacao' && $id) {
+            $movementReturn = ['id'=>$id,'editar'=>'1'];
+        }
         $confirm = static function () use ($post): void {
             if ($post('confirmar') !== '1') {
                 throw new DomainException('Marque a confirmação antes de concluir a operação.');
@@ -207,7 +217,7 @@ try {
         flash('err',$err);
         $return = match ($p) {
             'cadastros'=>['grupo'=>$group] + (isset($id) && $id ? ['editar'=>$id] : []),
-            'movimentacao'=>isset($id) && $id ? ['id'=>$id,'editar'=>'1'] : [],
+            'movimentacao'=>$movementReturn,
             default=>[],
         };
         header('Location: ' . financeUrl($p,$return + $statementArgs),true,303);
