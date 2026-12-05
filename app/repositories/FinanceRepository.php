@@ -201,20 +201,24 @@ final class FinanceRepository
         });
     }
 
-    public function importDemo(int $account, int $category): int
+    public function importDemo(int $account, int $incomeCategory, ?int $expenseCategory = null): int
     {
-        return $this->write(function () use ($account,$category): int {
+        $expenseCategory ??= $incomeCategory;
+        return $this->write(function () use ($account,$incomeCategory,$expenseCategory): int {
             $connection = $this->item('contas',$account);
             if (!$connection['connected']) {
                 throw new DomainException('Conta simulada desconectada. Reconecte no cadastro antes de importar.');
             }
-            $this->item('categorias',$category);
+            $this->item('categorias',$incomeCategory);
+            if ($expenseCategory !== $incomeCategory) {
+                $this->item('categorias',$expenseCategory);
+            }
             $today = new DateTimeImmutable('today');
             $count = 0;
             foreach ([
-                ['demo-v1-entrada','Serviço recebido (simulação)','entrada',250000,2],
-                ['demo-v1-saida','Compra de materiais (simulação)','saida',42000,1],
-            ] as [$ref,$name,$type,$amount,$days]) {
+                ['demo-v1-entrada','Serviço recebido (simulação)','entrada',250000,2,$incomeCategory],
+                ['demo-v1-saida','Compra de materiais (simulação)','saida',42000,1,$expenseCategory],
+            ] as [$ref,$name,$type,$amount,$days,$category]) {
                 $date = $today->modify("-$days days")->format('Y-m-d');
                 $count += $this->insertEntry($account,$category,$name,$type,$amount,$date,$ref) !== null ? 1 : 0;
             }
@@ -314,13 +318,14 @@ final class FinanceRepository
             " GROUP BY $expr ORDER BY $order",$params)->fetchAll();
     }
 
-    public function due(?int $account): array
+    public function due(?int $account, bool $overdue = false): array
     {
         $extra = $account ? ' AND t.account_id=?' : '';
+        $period = $overdue ? 'r.due_date < CURRENT_DATE' : 'r.due_date BETWEEN CURRENT_DATE AND CURRENT_DATE + 7';
         return $this->query('SELECT r.purpose,r.due_date,r.amount_cents FROM finance_reserves r
             JOIN finance_entries t ON t.user_id=r.user_id AND t.id=r.entry_id
             WHERE t.user_id=? AND t.reversed_at IS NULL AND r.released_at IS NULL AND r.amount_cents>0
-              AND r.due_date<=CURRENT_DATE+7' . $extra . ' ORDER BY r.due_date,r.id LIMIT 10',
+              AND ' . $period . $extra . ' ORDER BY r.due_date,r.id LIMIT 10',
             $account ? [$account] : [])->fetchAll();
     }
 }

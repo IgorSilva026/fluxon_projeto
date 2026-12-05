@@ -420,6 +420,7 @@ switch ($p) {
                 session_regenerate_id(true);
                 unset($_SESSION['pre']);
                 $_SESSION['uid'] = $uid;
+                $_SESSION['mostrar_boas_vindas'] = true;
                 $_SESSION['versao_sessao'] = (int) $v->fetchColumn();
                 go('painel');
             }

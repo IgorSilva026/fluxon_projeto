@@ -48,13 +48,23 @@ $shellTitle = $p === 'painel' ? 'Dashboard' : $title;
 require __DIR__ . '/dashboard_header.php';
 ?>
         <main class="finance-shell dashboard-content">
-            <section class="dashboard-welcome">
-                <h2>Bem-vindo ao Fluxon</h2>
+            <?php if ($p === 'painel' && !empty($_SESSION['mostrar_boas_vindas'])): ?>
+            <?php unset($_SESSION['mostrar_boas_vindas']); ?>
+            <section class="dashboard-welcome" id="aviso-boas-vindas" aria-labelledby="titulo-boas-vindas">
+                <h2 id="titulo-boas-vindas">Bem-vindo ao Fluxon</h2>
                 <p>Olá, <strong><?= e($user['nome']) ?></strong>!</p>
                 <p><?= e($user['email']) ?></p>
                 <p>Ambiente acadêmico com contas e movimentações simuladas.</p>
                 <p class="finance-note">As reservas são virtuais. O Fluxon não movimenta dinheiro nem apura ou paga tributos.</p>
+                <form method="get" action="#finance-main" id="fechar-boas-vindas">
+                    <?php fh('p','painel'); foreach ($filters as $key=>$value) {
+                        if ($value !== null && $value !== '') fh($key,$value);
+                    } ?>
+                    <button type="submit" class="btn sec" aria-label="Fechar aviso de boas-vindas">Fechar</button>
+                </form>
             </section>
+            <script src="assets/js/finance-welcome.js" defer></script>
+            <?php endif; ?>
     <?php if ($err !== ''): ?>
         <p>Confira os dados ou a instalação do módulo e tente novamente.</p>
         <a href="<?= e(financeUrl('painel')) ?>">Voltar ao painel</a>
@@ -129,7 +139,7 @@ require __DIR__ . '/dashboard_header.php';
             <section><h2>Detalhes da movimentação</h2><dl>
                 <dt>Descrição</dt><dd><?= e($detail['description']) ?></dd>
                 <dt>Conta / categoria</dt><dd><?= e($detail['account'].' / '.$detail['category']) ?></dd>
-                <dt>Data / tipo / valor</dt><dd><?= e($detail['occurred_on'].' / '.$detail['kind'].' / '.$money($detail['amount_cents'])) ?></dd>
+                <dt>Data / tipo / valor</dt><dd><?= e($detail['occurred_on'].' / '.FinanceReport::kindLabel($detail['kind']).' / '.$money($detail['amount_cents'])) ?></dd>
                 <dt>Situação / origem</dt><dd><?= $detail['reversed_at']?'Estornada':'Confirmada' ?> / <?= $detail['external_ref']?'Importação simulada':'Cadastro manual' ?></dd>
             </dl>
             <h3>Reservas vinculadas</h3>
@@ -164,7 +174,7 @@ require __DIR__ . '/dashboard_header.php';
                 <button class="btn" type="submit">Salvar movimentação</button>
             </form>
         <?php elseif ($detail && !$detail['reversed_at']): ?>
-            <a href="<?= e(financeUrl('movimentacao',['id'=>$detail['id'],'editar'=>'1'])) ?>">Editar</a>
+            <a href="<?= e(financeUrl('movimentacao',['id'=>$detail['id'],'editar'=>'1'] + $statementArgs)) ?>">Editar</a>
         <?php endif; ?>
         <?php if ($detail && !$detail['reversed_at']): ?>
             <details><summary><?= $detail['external_ref']?'Estornar movimentação':'Excluir movimentação' ?></summary>
@@ -175,7 +185,7 @@ require __DIR__ . '/dashboard_header.php';
                 </form>
             </details>
         <?php endif; ?>
-        <a href="<?= e(financeUrl('extrato')) ?>">Voltar ao extrato</a>
+        <a href="<?= e(financeUrl('extrato',$statementArgs)) ?>">Voltar ao extrato</a>
     <?php else: ?>
         <form method="get" class="filters">
             <?php fh('p',$p);fi('busca','Buscar descrição, conta ou categoria','search',$filters['busca'],'maxlength="80"'); ?>
@@ -200,7 +210,11 @@ require __DIR__ . '/dashboard_header.php';
                     <p class="finance-note"><?= e('Conexão simulada revogada: '.$a['name'].'. A importação está bloqueada até reconectar.') ?></p>
                 <?php endif; endforeach; ?>
                 <?php if ($balance-$reserved<0): ?><p role="alert" class="err">Saldo disponível negativo: o planejamento supera os recursos registrados.</p><?php endif; ?>
-                <?php foreach ($due as $r): ?><p><?= e('Reserva com vencimento até os próximos sete dias: '.$r['purpose'].' — '.$r['due_date'].' — '.$money($r['amount_cents'])) ?></p><?php endforeach; ?>
+                <?php foreach (['Reservas vencidas'=>$overdue,'Reservas que vencem nos próximos 7 dias'=>$due] as $heading=>$reserves): ?>
+                    <?php if ($reserves): ?><h3><?= e($heading) ?></h3><ul>
+                        <?php foreach ($reserves as $r): ?><li><?= e($r['purpose'].' — '.$r['due_date'].' — '.$money($r['amount_cents'])) ?></li><?php endforeach; ?>
+                    </ul><?php endif; ?>
+                <?php endforeach; ?>
             </section>
             <section><h2>Gráficos da consulta</h2>
                 <?php financeChart($monthly,'Entradas e saídas por mês (até 12 meses mais recentes da consulta)'); ?>
@@ -208,14 +222,20 @@ require __DIR__ . '/dashboard_header.php';
             </section>
         <?php else: ?>
             <nav class="finance-nav" aria-label="Operações">
-                <a href="<?= e(financeUrl('movimentacao')) ?>">Nova movimentação</a>
+                <a href="<?= e(financeUrl('movimentacao',$statementArgs)) ?>">Nova movimentação</a>
                 <?php foreach (['pdf'=>'Exportar PDF','xlsx'=>'Exportar XLSX'] as $key=>$label): ?>
                     <a href="<?= e(financeUrl('extrato',array_filter($filters,static fn($v)=>$v!==null && $v!=='')+['exportar'=>$key])) ?>"><?= e($label) ?></a>
                 <?php endforeach; ?>
             </nav>
             <details><summary>Importar demonstração bancária simulada</summary>
                 <p>Adiciona uma entrada de R$ 2.500,00 e uma saída de R$ 420,00 à conta selecionada. Repetir a importação não duplica os registros, inclusive após estorno. Crie regras antes de importar para gerar reservas.</p>
-                <form method="post" class="finance-form"><?php ft();fh('acao','importar');fs('conta','Conta',$accounts);fs('categoria','Categoria',$categories); ?>
+                <form method="post" class="finance-form"><?php ft();fh('acao','importar');fs('conta','Conta',$accounts); ?>
+                    <fieldset><legend>Prévia da importação</legend>
+                        <p>Serviço recebido (simulação) · Entrada de R$ 2.500,00</p>
+                        <?php fs('categoria_entrada','Categoria da entrada',$categories); ?>
+                        <p>Compra de materiais (simulação) · Saída de R$ 420,00</p>
+                        <?php fs('categoria_saida','Categoria da saída',$categories); ?>
+                    </fieldset>
                     <button type="submit" class="btn">Importar dados fictícios</button>
                 </form>
             </details>
@@ -225,8 +245,8 @@ require __DIR__ . '/dashboard_header.php';
                 <tbody><?php foreach ($entries as $entry): ?><tr>
                     <td><?= e($entry['occurred_on']) ?></td><td><?= e($entry['description']) ?></td>
                     <td><?= e($entry['account']) ?></td><td><?= e($entry['category']) ?></td>
-                    <td><?= e($entry['kind']) ?></td><td><?= $entry['reversed_at']?'Estornada':'Confirmada' ?></td>
-                    <td><?= e($money($entry['amount_cents'])) ?></td><td><a href="<?= e(financeUrl('movimentacao',['id'=>$entry['id']])) ?>">Detalhes</a></td>
+                    <td><?= e(FinanceReport::kindLabel($entry['kind'])) ?></td><td><?= $entry['reversed_at']?'Estornada':'Confirmada' ?></td>
+                    <td><?= e($money($entry['amount_cents'])) ?></td><td><a href="<?= e(financeUrl('movimentacao',['id'=>$entry['id']] + $statementArgs)) ?>">Detalhes</a></td>
                 </tr><?php endforeach; ?>
                 <?php if (!$entries): ?><tr><td colspan="8">Nenhuma movimentação encontrada.</td></tr><?php endif; ?></tbody>
             </table></div>
