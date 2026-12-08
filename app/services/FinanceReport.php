@@ -15,11 +15,16 @@ final class FinanceReport
         return (new DateTimeImmutable('now', new DateTimeZone('America/Sao_Paulo')))->format('d/m/Y H:i T');
     }
 
+    public static function kindLabel(string $kind): string
+    {
+        return $kind === 'entrada' ? 'Entrada' : 'Saída';
+    }
+
     public static function cells(array $r): array
     {
         return [
             date('d/m/Y', strtotime($r['occurred_on'])), $r['description'], $r['account'],
-            $r['category'], $r['kind'] === 'entrada' ? 'Entrada' : 'Saída',
+            $r['category'], self::kindLabel($r['kind']),
             $r['reversed_at'] ? 'Estornada' : 'Confirmada', (int) $r['amount_cents'],
         ];
     }

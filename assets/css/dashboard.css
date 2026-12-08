@@ -56,3 +56,38 @@ body:has(.dashboard-shell)>.col>.ok,body:has(.dashboard-shell)>.col>.err {margin
   background:#173f40;color:#c7ff38;
 }
 .dashboard-content .profile-links a:hover,.dashboard-topbar .account-exit:hover {text-decoration:underline}
+
+
+/* Keep every dashboard destination visible on narrow screens. */
+@media (max-width: 700px) {
+  .dashboard-sidebar nav {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr));
+    gap: 6px;
+    overflow: visible;
+  }
+
+  .dashboard-sidebar nav a {
+    display: flex;
+    align-items: center;
+    min-width: 0;
+    min-height: 44px;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    line-height: 1.35;
+  }
+}
+
+.dashboard-shell,
+.dashboard-workspace,
+.dashboard-content,
+.finance-shell {
+  min-width: 0;
+}
+
+.table-scroll,
+.pn-table-wrap {
+  max-width: 100%;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+}

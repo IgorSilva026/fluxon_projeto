@@ -9,6 +9,7 @@ header('Cache-Control: no-store');
 header('Referrer-Policy: no-referrer');
 header('X-Content-Type-Options: nosniff');
 $C = require __DIR__ . '/config.php';
+// PostgreSQL (Supabase). Use a conexão "Session pooler" (porta 5432) ou a direta.
 $measureLoad = ($_GET['medir'] ?? '') === '1'
     && in_array($_SERVER['REMOTE_ADDR'] ?? '', ['127.0.0.1', '::1', '::ffff:127.0.0.1'], true)
     && isset($_SESSION['uid'])
@@ -23,28 +24,11 @@ function recordLoadTime(string $metric, int $start): void
     }
 }
 $connectionStart = hrtime(true);
-require_once __DIR__ . '/app/services/SupabaseClient.php';
-// Acesso a dados pela API REST do Supabase (chave secreta, só no servidor).
-$sb = new SupabaseClient($C['supabase']['url'], $C['supabase']['key']);
-// LEGADO (transição): PDO só para os módulos ainda não migrados para a API.
-$db = null;
-if (!empty($C['db']['legacy'])) {
-    $db = new PDO($C['db']['dsn'], $C['db']['user'], $C['db']['pass'], [
-        PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
-        PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
-    ]);
-}
+$db = new PDO($C['db']['dsn'], $C['db']['user'], $C['db']['pass'], [
+    PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
+    PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
+]);
 recordLoadTime('conexao', $connectionStart);
-// Falhas da API/banco não vazam detalhes ao usuário; ficam só no log do servidor.
-set_exception_handler(function (Throwable $ex) {
-    error_log(
-        'Fluxon: ' . get_class($ex) . ' ' . ($ex instanceof SupabaseException
-            ? $ex->logLine()
-            : $ex->getMessage() . ' em ' . basename($ex->getFile()) . ':' . $ex->getLine()),
-    );
-    http_response_code(503);
-    card('Serviço indisponível', '<p class="err">Não foi possível concluir agora. Tente novamente em instantes.</p>');
-});
 $p = is_string($_GET['p'] ?? null) ? $_GET['p'] : 'splash';
 $err = '';
 $POST = $_SERVER['REQUEST_METHOD'] === 'POST';
@@ -139,41 +123,37 @@ function enviar($to, $sub, $body, $replyTo = null)
 }
 function token($uid, $tipo, $cod)
 {
-    global $sb;
-    $sb->rpc('fluxon_criar_token', [
-        'p_user_id' => (int) $uid,
-        'p_tipo' => $tipo,
-        'p_hash' => hash('sha256', $cod),
-        'p_minutos' => $tipo === 'reset' ? 60 : 10,
+    global $db;
+    $db->prepare(
+        'UPDATE tokens SET usado=1 WHERE user_id=? AND tipo=?',
+    )->execute([$uid, $tipo]);
+    $db->prepare(
+        'INSERT INTO tokens(user_id,tipo,hash,expira) VALUES(?,?,?,NOW()+make_interval(mins => ?::int))',
+    )->execute([
+        $uid,
+        $tipo,
+        hash('sha256', $cod),
+        $tipo === 'reset' ? 60 : 10,
     ]);
 }
 // 2º nível: código de 6 dígitos por e-mail, válido por 10 min, máx. 5 tentativas
 function inicia2fa($uid)
 {
-    global $sb;
-    $u = $sb->select('users', [
-        'select' => 'email',
-        'id' => SupabaseClient::eq($uid),
-        'limit' => 1,
-    ])[0] ?? null;
-    if (!$u) {
-        unset($_SESSION['pre']);
-        flash('err', 'Conta não encontrada.');
-        go('login');
-    }
+    global $db;
+    $q = $db->prepare('SELECT email FROM users WHERE id=?');
+    $q->execute([$uid]);
     $cod = (string) random_int(100000, 999999);
     token($uid, '2fa', $cod);
     if (
         !enviar(
-            $u['email'],
+            $q->fetch()['email'],
             'Seu código de verificação Fluxon',
             EmailTemplate::security('access', $cod),
         )
     ) {
-        $sb->update('tokens', [
-            'user_id' => SupabaseClient::eq($uid),
-            'tipo' => SupabaseClient::eq('2fa'),
-        ], ['usado' => 1]);
+        $db->prepare(
+            "UPDATE tokens SET usado=1 WHERE user_id=? AND tipo='2fa'",
+        )->execute([$uid]);
         unset($_SESSION['pre']);
         flash(
             'err',
@@ -183,15 +163,6 @@ function inicia2fa($uid)
     }
     $_SESSION['pre'] = $uid;
     go('2fa');
-}
-// Módulos ainda em PDO: sem DB_* configurado, avisa em vez de dar erro fatal.
-function legado()
-{
-    global $db;
-    if ($db === null) {
-        http_response_code(503);
-        card('Módulo em migração', '<p class="err">Esta área ainda não foi migrada para a API do Supabase.</p>');
-    }
 }
 function http($url, $post = null, $auth = null)
 {
@@ -316,13 +287,11 @@ function tela($nome, array $valores = [])
 }
 
 if ($p === 'excluir-conta') {
-    legado();
     require __DIR__ . '/app/controllers/delete_account.php';
     exit();
 }
 
 if (in_array($p, ['perfil', 'foto'], true)) {
-    legado();
     require __DIR__ . '/app/controllers/profile.php';
 }
 
@@ -340,7 +309,6 @@ $modulos = [
 ];
 
 if (isset($modulos[$p])) {
-    legado();
     require __DIR__ . '/app/controllers/' . $modulos[$p];
     exit();
 }
@@ -365,25 +333,20 @@ switch ($p) {
             } elseif ($s !== $_POST['senha2']) {
                 $err = 'As senhas não coincidem.';
             } else {
-                try {
-                    $novo = $sb->insert('users', [
-                        'nome' => $n,
-                        'email' => $m,
-                        'senha_hash' => password_hash($s, PASSWORD_DEFAULT),
-                    ]);
-                } catch (SupabaseException $ex) {
-                    if ($ex->pgCode() !== '23505') { // 23505 = e-mail já existe (UNIQUE)
-                        throw $ex;
-                    }
-                    $novo = null;
+                $q = $db->prepare('SELECT 1 FROM users WHERE email=?');
+                $q->execute([$m]);
+                if ($q->fetch()) {
                     $err = 'E-mail já cadastrado.';
-                }
-                if ($novo) {
+                } else {
+                    $ins = $db->prepare(
+                        'INSERT INTO users(nome,email,senha_hash) VALUES(?,?,?) RETURNING id',
+                    );
+                    $ins->execute([$n, $m, password_hash($s, PASSWORD_DEFAULT)]);
                     flash(
                         'ok',
                         'Cadastro recebido. Confirme seu e-mail para concluir o acesso.',
                     );
-                    inicia2fa((int) $novo[0]['id']);
+                    inicia2fa((int) $ins->fetchColumn());
                 }
             }
         }
@@ -396,11 +359,9 @@ switch ($p) {
         if ($POST) {
             chk();
             $m = strtolower(trim($_POST['email']));
-            $u = $sb->select('users', [
-                'select' => 'id,senha_hash,bloqueado_ate',
-                'email' => SupabaseClient::eq($m),
-                'limit' => 1,
-            ])[0] ?? null;
+            $q = $db->prepare('SELECT * FROM users WHERE email=?');
+            $q->execute([$m]);
+            $u = $q->fetch();
             if (
                 $u &&
                 $u['bloqueado_ate'] &&
@@ -413,17 +374,16 @@ switch ($p) {
                 !password_verify($_POST['senha'], $u['senha_hash'])
             ) {
                 if ($u) {
-                    $sb->rpc('fluxon_registrar_falha_login', [
-                        'p_user_id' => (int) $u['id'],
-                    ]);
+                    $db->prepare(
+                        "UPDATE users SET tentativas=tentativas+1, bloqueado_ate=CASE WHEN tentativas+1>=5 THEN NOW()+INTERVAL '15 minutes' ELSE NULL END WHERE id=?",
+                    )->execute([$u['id']]);
                 }
                 $err = 'E-mail ou senha incorretos.';
             } else {
-                $sb->update('users', ['id' => SupabaseClient::eq($u['id'])], [
-                    'tentativas' => 0,
-                    'bloqueado_ate' => null,
-                ]);
-                inicia2fa((int) $u['id']);
+                $db->prepare(
+                    'UPDATE users SET tentativas=0,bloqueado_ate=NULL WHERE id=?',
+                )->execute([$u['id']]);
+                inicia2fa($u['id']);
             }
         }
         tela('login');
@@ -435,16 +395,33 @@ switch ($p) {
         }
         if ($POST) {
             chk();
-            // Confere o código, conta a tentativa e consome o token numa transação só (RPC).
-            $r = $sb->rpc('fluxon_validar_2fa', [
-                'p_user_id' => (int) $uid,
-                'p_hash' => hash('sha256', trim($_POST['cod'] ?? '')),
-            ]);
-            if (is_array($r) && ($r['ok'] ?? false) === true) {
+            $q = $db->prepare(
+                "SELECT * FROM tokens WHERE user_id=? AND tipo='2fa' AND usado=0 AND expira>NOW() AND tentativas<5 ORDER BY id DESC LIMIT 1",
+            );
+            $q->execute([$uid]);
+            $t = $q->fetch();
+            if ($t) {
+                $db->prepare(
+                    'UPDATE tokens SET tentativas=tentativas+1 WHERE id=?',
+                )->execute([$t['id']]);
+            }
+            if (
+                $t &&
+                hash_equals($t['hash'], hash('sha256', trim($_POST['cod'])))
+            ) {
+                $db->prepare('UPDATE tokens SET usado=1 WHERE id=?')->execute([
+                    $t['id'],
+                ]);
+                $db->prepare(
+                    'UPDATE users SET email_verificado_em=COALESCE(email_verificado_em,NOW()) WHERE id=?',
+                )->execute([$uid]);
+                $v = $db->prepare('SELECT versao_sessao FROM users WHERE id=?');
+                $v->execute([$uid]);
                 session_regenerate_id(true);
                 unset($_SESSION['pre']);
-                $_SESSION['uid'] = (int) $uid;
-                $_SESSION['versao_sessao'] = (int) $r['versao_sessao'];
+                $_SESSION['uid'] = $uid;
+                $_SESSION['mostrar_boas_vindas'] = true;
+                $_SESSION['versao_sessao'] = (int) $v->fetchColumn();
                 go('painel');
             }
             $err = 'Código inválido ou expirado.';
@@ -454,16 +431,15 @@ switch ($p) {
     case 'recuperar':
         if ($POST) {
             chk();
-            $u = $sb->select('users', [
-                'select' => 'id,email',
-                'email' => SupabaseClient::eq(strtolower(trim($_POST['email']))),
-                'limit' => 1,
-            ])[0] ?? null;
+            $q = $db->prepare('SELECT id,email FROM users WHERE email=?');
+            $q->execute([strtolower(trim($_POST['email']))]);
+            $u = $q->fetch();
             if ($u) {
-                $pode = $sb->rpc('fluxon_limitar_reset', [
-                    'p_user_id' => (int) $u['id'],
-                ]);
-                if ($pode === true) {
+                $limit = $db->prepare(
+                    "UPDATE users SET ultimo_reset=NOW() WHERE id=? AND (ultimo_reset IS NULL OR ultimo_reset < NOW()-INTERVAL '60 seconds')",
+                );
+                $limit->execute([$u['id']]);
+                if ($limit->rowCount() === 1) {
                     $tk = bin2hex(random_bytes(32));
                     token($u['id'], 'reset', $tk);
                     if (!enviar(
@@ -471,11 +447,8 @@ switch ($p) {
                         'Recuperação de senha Fluxon',
                         EmailTemplate::security('reset', $C['base'] . '?p=redefinir&t=' . $tk),
                     )) {
-                        $sb->update('tokens', [
-                            'user_id' => SupabaseClient::eq($u['id']),
-                            'tipo' => SupabaseClient::eq('reset'),
-                            'hash' => SupabaseClient::eq(hash('sha256', $tk)),
-                        ], ['usado' => 1]);
+                        $db->prepare("UPDATE tokens SET usado=1 WHERE user_id=? AND tipo='reset' AND hash=?")
+                            ->execute([$u['id'], hash('sha256',$tk)]);
                     }
                 }
             }
@@ -486,9 +459,12 @@ switch ($p) {
 
     case 'redefinir':
         $tk = $_GET['t'] ?? '';
-        $hashTk = hash('sha256', is_string($tk) ? $tk : '');
-        $valido = $sb->rpc('fluxon_token_reset_valido', ['p_hash' => $hashTk]);
-        if (!is_int($valido)) {
+        $q = $db->prepare(
+            "SELECT * FROM tokens WHERE hash=? AND tipo='reset' AND usado=0 AND expira>NOW()",
+        );
+        $q->execute([hash('sha256', $tk)]);
+        $t = $q->fetch();
+        if (!$t) {
             flash('err', 'Link inválido ou expirado.');
             go('recuperar');
         }
@@ -500,15 +476,15 @@ switch ($p) {
             } elseif ($_POST['senha'] !== $_POST['senha2']) {
                 $err = 'As senhas não coincidem.';
             } else {
-                // Consome o token e troca a senha de forma atômica (RPC).
-                $feito = $sb->rpc('fluxon_redefinir_senha', [
-                    'p_hash' => $hashTk,
-                    'p_senha_hash' => password_hash($_POST['senha'], PASSWORD_DEFAULT),
+                $db->prepare(
+                    'UPDATE users SET senha_hash=?,tentativas=0,bloqueado_ate=NULL,versao_sessao=versao_sessao+1 WHERE id=?',
+                )->execute([
+                    password_hash($_POST['senha'], PASSWORD_DEFAULT),
+                    $t['user_id'],
                 ]);
-                if ($feito !== true) {
-                    flash('err', 'Link inválido ou expirado.');
-                    go('recuperar');
-                }
+                $db->prepare(
+                    'UPDATE tokens SET usado=1 WHERE user_id=?',
+                )->execute([$t['user_id']]);
                 unset(
                     $_SESSION['pre'],
                     $_SESSION['uid'],
@@ -566,32 +542,26 @@ switch ($p) {
             flash('err', 'Falha no login com Google.');
             go('login');
         }
-        $u = $sb->select('users', [
-            'select' => 'id',
-            'email' => SupabaseClient::eq(strtolower($i['email'])),
-            'limit' => 1,
-        ])[0] ?? null;
+        $q = $db->prepare('SELECT id FROM users WHERE email=?');
+        $q->execute([strtolower($i['email'])]);
+        $u = $q->fetch();
         if ($u) {
-            $sb->update('users', ['id' => SupabaseClient::eq($u['id'])], [
-                'google_id' => $i['sub'],
+            $db->prepare('UPDATE users SET google_id=? WHERE id=?')->execute([
+                $i['sub'],
+                $u['id'],
             ]);
         } else {
-            try {
-                $novo = $sb->insert('users', [
-                    'nome' => $i['name'] ?? 'Usuário',
-                    'email' => strtolower($i['email']),
-                    'google_id' => $i['sub'],
-                ]);
-            } catch (SupabaseException $ex) {
-                if ($ex->pgCode() !== '23505') {
-                    throw $ex;
-                }
-                flash('err', 'Falha no login com Google. Tente novamente.');
-                go('login');
-            }
-            $u = ['id' => (int) $novo[0]['id']];
+            $ins = $db->prepare(
+                'INSERT INTO users(nome,email,google_id) VALUES(?,?,?) RETURNING id',
+            );
+            $ins->execute([
+                $i['name'] ?? 'Usuário',
+                strtolower($i['email']),
+                $i['sub'],
+            ]);
+            $u = ['id' => (int) $ins->fetchColumn()];
         }
-        inicia2fa((int) $u['id']);
+        inicia2fa($u['id']);
 
     default:
         go('splash');

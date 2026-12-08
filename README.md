@@ -10,15 +10,6 @@ Projeto acadêmico de Análise e Desenvolvimento de Sistemas do Centro Universit
 - **Acesso e configurações:** cadastro, verificação por e-mail, código de acesso, recuperação de senha, Google OAuth opcional, perfil, foto, preferências, segurança, ajuda, avaliação por e-mail e exclusão de conta.
 - **Interface:** visual compacto em todo o sistema, navegação compartilhada entre as telas financeiras e o perfil, opções de tema e tamanho de fonte.
 
-## Ajustes recuperados da entrega de 24/11/2026
-
-- Navegação compartilhada nas páginas de segurança, ajuda, FAQ, sobre e avaliação, com links em formato de botão e saída da conta no cabeçalho.
-- Avaliações enviadas por e-mail, com referência de atendimento, e modelos HTML e texto para as mensagens de segurança.
-- Relatórios PDF e XLSX com identidade visual e metadados da consulta.
-- Consulta de saldo e reservas consolidada em um comando SQL. Medição opcional com `?p=painel&medir=1` ou `?p=faq&medir=1`, disponível apenas em acesso local autenticado, pelo cabeçalho `Server-Timing`.
-
-Esta atualização não exige migração adicional nem importa dados de outras contas ou bancos. As informações exibidas continuam vinculadas ao usuário autenticado e ao banco configurado localmente.
-
 ## Rodar no XAMPP
 
 Requisitos: PHP 8.1+, Apache, Composer e um projeto PostgreSQL no Supabase. Habilite no PHP as extensões `pdo_pgsql`, `pgsql`, `curl`, `openssl`, `gd`, `fileinfo`, `iconv` e `zip`. A extensão ZIP é usada na exportação XLSX.
@@ -32,7 +23,7 @@ A autenticação é feita pelo Fluxon em PHP. O Supabase fornece o banco. Os dad
 
 ## Testes e documentação
 
-Execute `composer test` para verificar a sintaxe, as regras de validação, os templates e o fluxo de avaliação com transporte simulado. Para gerar exemplos de relatórios, execute `php tests/finance_reports.php` (os arquivos são gravados na pasta temporária do sistema). Para testar o fluxo completo, use dados fictícios e siga [Instalação e demonstração da Fase 3](INSTALAR_FASE3.md).
+Execute `composer test` para verificar a sintaxe e as regras de validação. Para testar o fluxo completo, use dados fictícios e siga [Instalação e demonstração da Fase 3](INSTALAR_FASE3.md).
 
 - [Requisitos da Fase 3](docs/FASE3_REQUISITOS.md)
 - [Validação da Fase 3](docs/FASE3_VALIDACAO.md)
@@ -40,10 +31,10 @@ Execute `composer test` para verificar a sintaxe, as regras de validação, os t
 
 As reservas são virtuais. O Fluxon não conecta bancos reais, movimenta dinheiro, paga tributos ou envia notificações agendadas. O disponível estimado não considera obrigações futuras que ainda não foram registradas.
 
-Mantenha `.env`, `config.local.php`, logs e `vendor/` fora do Git. O Apache deve aplicar as regras dos arquivos `.htaccess`.
+Mantenha `.env`, `config.local.php`, logs e `vendor/` fora do Git. O Apache deve aplicar as regras dos arquivos `.htaccess`. 
 
 **Equipe:** Igor Silva, Jeferson Rios Pereira e Deric Fahr Diniz.
-
+ 
 ## Avaliações e comunicação por e-mail
 
 A nota e o comentário do formulário são enviados por SMTP para `REVIEWS_TO` (padrão: `fluxontesoureirodigital@gmail.com`), com nome e e-mail da conta autenticada e uma referência de atendimento. O e-mail do usuário é usado como Reply-To; o remetente continua sendo o configurado no SMTP.

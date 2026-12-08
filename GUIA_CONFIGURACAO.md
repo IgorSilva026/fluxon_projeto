@@ -19,9 +19,7 @@
 | Direct connection (`db.REF...`) | Só se sua rede tiver IPv6. Caso contrário o PHP não conecta.                              |
 | Transaction pooler (porta 6543) | **Não.** Quebra os prepared statements do PDO.                                            |
 
-> **Mudança em andamento:** a autenticação (cadastro, login, 2FA, recuperação, Google) já usa a **API REST do Supabase** com a chave secreta. Veja `docs/API_SUPABASE.md`. A conexão PDO abaixo é **legada** e só é necessária enquanto perfil, financeiro e demais módulos não forem migrados. A chave `sb_secret_...` só vai em `.env` (ou `config.local.php`) e **nunca** no navegador ou no Git; a `publishable/anon` não deve ser usada.
-
-Para a conexão PDO legada: o PHP conecta com o usuário e a senha do banco. A senha do banco só vai em `.env` (ou `config.local.php`).
+O PHP conecta com o usuário do banco, não com as chaves `anon`/`service_role` do Supabase. Não coloque essas chaves no projeto. A senha do banco só vai em `.env` (ou `config.local.php`).
 
 ## Vindo da versão MySQL
 
