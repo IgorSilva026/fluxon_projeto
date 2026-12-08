@@ -5,7 +5,7 @@ if (empty($_SESSION['uid'])) {
 }
 try {
     $q = $db->prepare(
-        'SELECT senha_hash,email_verificado_em,versao_sessao FROM users WHERE id=?',
+        'SELECT nome,senha_hash,email_verificado_em,versao_sessao FROM users WHERE id=?',
     );
     $q->execute([$_SESSION['uid']]);
     $account = $q->fetch();

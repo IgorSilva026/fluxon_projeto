@@ -42,3 +42,52 @@ body:has(.dashboard-shell)>.col>.ok,body:has(.dashboard-shell)>.col>.err {margin
 .dashboard-shell > .skip {position:absolute;left:16px;top:12px;z-index:10;transform:translateY(-200%);padding:10px 14px;background:var(--campo);color:var(--link)}
 .dashboard-shell > .skip:focus {transform:none}
 @media(max-width:420px){.dashboard-topbar {flex-wrap:wrap}}
+
+.dashboard-topbar-actions {flex-wrap:wrap}
+.dashboard-topbar-actions form {margin:0}
+.dashboard-content .profile-links {display:flex;flex-wrap:wrap;gap:8px;margin:12px 0}
+.dashboard-content .profile-links a,.dashboard-topbar .account-exit {
+  display:inline-flex;align-items:center;justify-content:center;min-height:44px;
+  border:1px solid currentColor;border-radius:8px;padding:8px 14px;
+  font:inherit;font-weight:600;text-decoration:none;cursor:pointer;
+  background:var(--campo);color:var(--link);
+}
+.dashboard-content .profile-links a[aria-current],.dashboard-topbar .account-exit {
+  background:#173f40;color:#c7ff38;
+}
+.dashboard-content .profile-links a:hover,.dashboard-topbar .account-exit:hover {text-decoration:underline}
+
+
+/* Keep every dashboard destination visible on narrow screens. */
+@media (max-width: 700px) {
+  .dashboard-sidebar nav {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr));
+    gap: 6px;
+    overflow: visible;
+  }
+
+  .dashboard-sidebar nav a {
+    display: flex;
+    align-items: center;
+    min-width: 0;
+    min-height: 44px;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    line-height: 1.35;
+  }
+}
+
+.dashboard-shell,
+.dashboard-workspace,
+.dashboard-content,
+.finance-shell {
+  min-width: 0;
+}
+
+.table-scroll,
+.pn-table-wrap {
+  max-width: 100%;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+}

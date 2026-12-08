@@ -41,6 +41,12 @@ try {
     $f=FinanceInput::filters([]);
     $entry=(int)$r->rows($f,0,20)->fetch()['id'];
     expect($r->balances(null)===[20000,2000],'Saldo inicial, entrada e reserva exatos');
+    $dueDate=$db->prepare('UPDATE finance_reserves SET due_date=CURRENT_DATE + CAST(? AS integer) WHERE user_id=? AND entry_id=?');
+    foreach ([-1,0,7,8] as $offset) {
+        $dueDate->execute([$offset,$ids[0],$entry]);
+        expect(count($r->due($account,true))===($offset < 0 ? 1 : 0),'Reservas vencidas: dia '.$offset);
+        expect(count($r->due($account))===($offset >= 0 && $offset <= 7 ? 1 : 0),'Próximos sete dias: dia '.$offset);
+    }
     $r->saveItem('regras',$rule,['nome'=>'Novo nome','percentual'=>'30','ativa'=>'1']);
     expect((int)$r->reserves($entry)[0]['rate_bp']===2000,'Alterar regra preserva percentual histórico');
     $r->saveEntry($entry,$input+[]); // mantém percentuais históricos
@@ -66,8 +72,14 @@ try {
     $r->saveItem('contas',$account,['nome'=>'Conta teste','valor'=>'100.00','conectada'=>'0']);
     denied(fn()=>$r->importDemo($account,$category));
     $r->saveItem('contas',$account,['nome'=>'Conta teste','valor'=>'100.00','conectada'=>'1']);
-    expect($r->importDemo($account,$category)===2,'Importação cria dois registros');
-    expect($r->importDemo($account,$category)===0,'Reimportação idempotente');
+    $r->saveItem('categorias',null,['nome'=>'Materiais']);
+    $expenseCategory=(int)$r->catalog('categorias')[0]['id']; // Materiais precede Serviços.
+    expect($r->importDemo($account,$category,$expenseCategory)===2,'Importação cria dois registros');
+    foreach (['entrada'=>$category,'saida'=>$expenseCategory] as $kind=>$expectedCategory) {
+        $row=$r->rows(FinanceInput::filters(['tipo'=>$kind]),0,20)->fetch();
+        expect((int)$row['category_id']===$expectedCategory,'Categoria da importação: '.$kind);
+    }
+    expect($r->importDemo($account,$category,$expenseCategory)===0,'Reimportação idempotente');
     $entry=(int)$r->rows(FinanceInput::filters(['tipo'=>'entrada']),0,20)->fetch()['id'];
     $r->removeEntry($entry);
     expect((int)$r->totals($f)['incoming']===0,'Estorno excluído dos totais');

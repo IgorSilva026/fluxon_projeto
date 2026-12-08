@@ -15,7 +15,9 @@
       "@php tests/password_validation.php",
       "@php tests/review_validation.php",
       "@php tests/deletion_validation.php",
-      "@php tests/finance_validation.php"
+      "@php tests/finance_validation.php",
+      "@php tests/review_email.php",
+      "@php tests/email_templates.php"
     ]
   }
 }

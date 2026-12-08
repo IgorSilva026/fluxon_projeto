@@ -4,11 +4,13 @@ if (empty($_SESSION['uid'])) {
     go('login');
 }
 try {
+$sessionQueryStart = hrtime(true);
     $q = $db->prepare(
-        'SELECT email_verificado_em,versao_sessao FROM users WHERE id=?',
+        'SELECT nome,email_verificado_em,versao_sessao FROM users WHERE id=?',
     );
     $q->execute([$_SESSION['uid']]);
     $account = $q->fetch();
+    recordLoadTime('validacao', $sessionQueryStart);
     if (
         !$account ||
         !$account['email_verificado_em'] ||

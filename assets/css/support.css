@@ -1,20 +1,20 @@
-.card details {
+.account-detail details {
   padding: 14px 0;
   border-bottom: 1px solid #c9cfc9;
 }
-.card summary {
+.account-detail summary {
   cursor: pointer;
   font-weight: 600;
   line-height: 1.5;
 }
-.card nav p {
+.account-detail nav p {
   display: flex;
   flex-wrap: wrap;
   gap: 10px 18px;
 }
-.card dt {
+.account-detail dt {
   margin-top: 16px;
 }
-.card dd {
+.account-detail dd {
   margin: 6px 0 0;
 }

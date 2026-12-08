@@ -24,5 +24,9 @@ $shellInitial = function_exists('mb_strtoupper') ? mb_strtoupper($shellInitial,'
                     <a href="#notificacoes">Notificações</a>
                 <?php endif; ?>
                 <a class="dashboard-avatar" href="<?= $p==='perfil'?'#perfil':'?p=perfil' ?>" aria-label="<?= $p==='perfil'?'Seu perfil':'Abrir configurações' ?>"><?= e($shellInitial) ?></a>
+                <form method="post" action="?p=painel">
+                    <input type="hidden" name="csrf" value="<?= e(csrf()) ?>">
+                    <button type="submit" class="account-exit">Sair da conta</button>
+                </form>
             </div>
         </header>

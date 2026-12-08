@@ -8,7 +8,7 @@ $defaults = [
         'user' => 'postgres',
         'pass' => '',
     ],
-    'base' => 'http://localhost/fluxon_projeto-main/index.php',
+    'base' => 'http://localhost/fluxon/index.php',
     'google' => ['id' => '', 'secret' => ''],
     'smtp' => [
         'host' => '',
@@ -18,6 +18,7 @@ $defaults = [
         'secure' => 'tls',
     ],
     'from' => '',
+    'reviews_to' => 'fluxontesoureirodigital@gmail.com',
 ];
 $local = __DIR__ . '/config.local.php';
 $cfg = is_file($local)
@@ -88,4 +89,5 @@ if (isset($env['SMTP_SECURE'])) {
 if ($tem('MAIL_FROM')) {
     $cfg['from'] = $env['MAIL_FROM'];
 }
+if ($tem('REVIEWS_TO')) $cfg['reviews_to'] = $env['REVIEWS_TO'];
 return $cfg;

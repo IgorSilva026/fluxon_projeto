@@ -8,9 +8,11 @@ if (empty($_SESSION['uid'])) {
     go('login');
 }
 $owner = (int) $_SESSION['uid'];
+$sessionQueryStart = hrtime(true);
 $lookup = $db->prepare('SELECT nome,email,email_verificado_em,versao_sessao FROM users WHERE id=?');
 $lookup->execute([$owner]);
 $user = $lookup->fetch();
+    recordLoadTime('validacao', $sessionQueryStart);
 if (!$user || !$user['email_verificado_em'] || (int) $user['versao_sessao'] !== ($_SESSION['versao_sessao'] ?? -1)) {
     session_destroy();
     go('login');
@@ -30,6 +32,7 @@ $nav = ['painel'=>'Painel','cadastros'=>'Cadastros','extrato'=>'Extrato e relat�
 $edit = null;
 $detail = null;
 $filters = FinanceInput::filters([]);
+$statementArgs = [];
 $inTransaction = false;
 
 function financeUrl(string $route, array $args = []): string
@@ -38,6 +41,11 @@ function financeUrl(string $route, array $args = []): string
 }
 
 try {
+    if (in_array($p,['extrato','movimentacao'],true)) {
+        $filters = FinanceInput::filters($_GET);
+        $statementArgs = array_filter($filters,static fn($v) => $v !== null && $v !== '');
+        $statementArgs['pagina'] = FinanceInput::id($get('pagina'),true) ?? 1;
+    }
     if ($POST) {
         $expected = $_SESSION['csrf'] ?? '';
         if ($expected === '' || !hash_equals($expected,$post('csrf'))) {
@@ -46,7 +54,7 @@ try {
         }
         if ($p === 'painel') {
             session_destroy();
-            go('inicio');
+            go('login');
         }
         $action = $post('acao');
         $id = FinanceInput::id($post('id'),true);
@@ -69,20 +77,33 @@ try {
             $confirm();
             $repo->removeEntry($id);
         } elseif ($p === 'extrato' && $action === 'importar') {
-            $count = $repo->importDemo(FinanceInput::id($post('conta')),FinanceInput::id($post('categoria')));
+            $count = $repo->importDemo(
+                FinanceInput::id($post('conta')),
+                FinanceInput::id($post('categoria_entrada')),
+                FinanceInput::id($post('categoria_saida'))
+            );
         } else {
             throw new DomainException('Operação inválida.');
         }
         flash('ok',isset($count) ? "$count movimentação(ões) simulada(s) importada(s)." : 'Operação concluída.');
         header('Location: ' . financeUrl($p === 'cadastros' ? 'cadastros' : 'extrato',
-            $p === 'cadastros' ? ['grupo'=>$group] : []),true,303);
+            $p === 'cadastros' ? ['grupo'=>$group] : $statementArgs),true,303);
         exit();
     }
+    $dashboardDataStart = hrtime(true);
+    $stepStart = hrtime(true);
     $db->beginTransaction();
+    recordLoadTime('abrir', $stepStart);
     $inTransaction = true;
+    $stepStart = hrtime(true);
     $db->exec('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY');
+    recordLoadTime('isolamento', $stepStart);
+    $stepStart = hrtime(true);
     $accounts = $repo->catalog('contas');
+    recordLoadTime('contas', $stepStart);
+    $stepStart = hrtime(true);
     $categories = $repo->catalog('categorias');
+    recordLoadTime('categorias', $stepStart);
     if ($p === 'cadastros') {
         $items = $group === 'contas' ? $accounts : ($group === 'categorias' ? $categories : $repo->catalog('regras'));
         if ($id = FinanceInput::id($get('editar'),true)) {
@@ -107,18 +128,32 @@ try {
             $provisions = $repo->reserves($id);
         }
     } else {
-        $filters = FinanceInput::filters($_GET);
+        if ($p === 'painel') {
+            $filters = FinanceInput::filters($_GET);
+        }
         $accountName = $filters['conta'] ? $repo->item('contas',$filters['conta'])['name'] : 'Todas';
         $categoryName = $filters['categoria'] ? $repo->item('categorias',$filters['categoria'])['name'] : 'Todas';
+        $stepStart = hrtime(true);
         $totals = $repo->totals($filters);
+        recordLoadTime('totais', $stepStart);
         if ($p === 'painel') {
+            $stepStart = hrtime(true);
             [$balance,$reserved] = $repo->balances($filters['conta']);
+            recordLoadTime('saldo', $stepStart);
+            $stepStart = hrtime(true);
             $monthly = array_reverse($repo->chart($filters,'months'));
+            recordLoadTime('meses', $stepStart);
+            $stepStart = hrtime(true);
             $expenses = $repo->chart($filters,'categories');
+            recordLoadTime('despesas', $stepStart);
+            $stepStart = hrtime(true);
+            $overdue = $repo->due($filters['conta'],true);
             $due = $repo->due($filters['conta']);
+            recordLoadTime('vencimentos', $stepStart);
         } else {
             $maxPage = max(1,(int) ceil($totals['total']/FinanceRepository::PAGE_SIZE));
-            $page = min(FinanceInput::id($get('pagina'),true) ?? 1,$maxPage);
+            $page = min($statementArgs['pagina'],$maxPage);
+            $statementArgs['pagina'] = $page;
             $format = $get('exportar');
             if (in_array($format,['pdf','xlsx'],true)) {
                 if ((int) $totals['total'] > FinanceReport::LIMIT) {
@@ -147,7 +182,10 @@ try {
             $entries = $repo->rows($filters,($page-1)*FinanceRepository::PAGE_SIZE,FinanceRepository::PAGE_SIZE)->fetchAll();
         }
     }
+    $stepStart = hrtime(true);
     $db->commit();
+    recordLoadTime('fechar', $stepStart);
+    recordLoadTime('dados', $dashboardDataStart);
     $inTransaction = false;
 } catch (Throwable $ex) {
     if ($inTransaction && $db->inTransaction()) {
@@ -172,7 +210,7 @@ try {
             'movimentacao'=>isset($id) && $id ? ['id'=>$id,'editar'=>'1'] : [],
             default=>[],
         };
-        header('Location: ' . financeUrl($p,$return),true,303);
+        header('Location: ' . financeUrl($p,$return + $statementArgs),true,303);
         exit();
     }
 }

@@ -1,20 +1,18 @@
 <?php
-$rating = $review['nota'] ?? null;
-$comment = $review['comentario'] ?? '';
-if ($POST && ($_POST['acao'] ?? '') === 'salvar') {
-    $rating = is_string($_POST['nota'] ?? null) ? $_POST['nota'] : null;
-    $comment = is_string($_POST['comentario'] ?? null)
-        ? $_POST['comentario']
-        : '';
-}
+$rating = is_string($_POST['nota'] ?? null) ? $_POST['nota'] : null;
+$comment = is_string($_POST['comentario'] ?? null) ? $_POST['comentario'] : '';
 ob_start();
 ?>
-<p><a href="?p=painel">Voltar ao painel</a> · <a href="?p=suporte">Ajuda e suporte</a></p>
-<p>Conte como foi sua experiência. Sua avaliação ficará vinculada à sua conta para análise da equipe. Ela não é
-    publicada para outros usuários nesta versão.</p>
+<p>Sua nota e seu comentário serão enviados à equipe por e-mail, junto com seu nome e e-mail cadastrado.
+    Novas avaliações não são gravadas no banco de dados nem publicadas para outros usuários.</p>
+<p>Destinatário: <?= e($C['reviews_to']) ?>. O envio depende do serviço de e-mail configurado.</p>
 <form method="post">
     <input type="hidden" name="csrf" value="<?= e(csrf()) ?>">
-    <input type="hidden" name="acao" value="salvar">
+    <label for="review-action">Tipo de mensagem</label>
+    <select id="review-action" name="acao">
+        <option value="enviar">Nova avaliação</option>
+        <?php if ($reference): ?><option value="retificar" <?= ($_POST['acao']??'')==='retificar'?'selected':'' ?>>Retificar a avaliação <?= e($reference) ?></option><?php endif; ?>
+    </select>
     <fieldset>
         <legend>Sua nota de 1 a 5 estrelas</legend>
         <div class="review-stars">
@@ -36,20 +34,18 @@ ob_start();
     $comment,
 ) ?></textarea>
     <p>Evite incluir dados pessoais, senhas ou códigos de acesso no comentário.</p>
-    <button class="btn" type="submit"><?= $review
-    ? 'Salvar alterações da avaliação'
-    : 'Enviar avaliação' ?></button>
+    <button class="btn" type="submit">Enviar por e-mail</button>
 </form>
-<?php if ($review): ?>
-<p>Última atualização: <?= e(
-    date('d/m/Y H:i', strtotime($review['atualizado_em'])),
-) ?></p>
+<?php if ($reference): ?>
+<p>Referência desta sessão: <strong><?= e($reference) ?></strong>.</p>
+<p>Retificar envia uma nova mensagem à equipe; não modifica o e-mail já entregue. Excluir envia uma solicitação para análise, sem remoção automática da caixa de e-mail.</p>
 <form method="post">
     <input type="hidden" name="csrf" value="<?= e(csrf()) ?>">
-    <input type="hidden" name="acao" value="excluir">
-    <label class="check"><input type="checkbox" name="confirmar_exclusao" value="1" required>Confirmo que desejo excluir
-        minha avaliação.</label>
-    <button class="btn sec" type="submit">Excluir minha avaliação</button>
+    <input type="hidden" name="acao" value="remover">
+    <label class="check"><input type="checkbox" name="confirmar_exclusao" value="1" required>Solicito à equipe a exclusão desta avaliação.</label>
+    <button class="btn sec" type="submit">Solicitar exclusão por e-mail</button>
 </form>
 <?php endif; ?>
-<?php card('Avaliar aplicativo', ob_get_clean()); ?>
+<p>Guarde sua referência. Após encerrar a sessão, solicite retificação ou exclusão pelo suporte, informando a referência ou seu e-mail cadastrado.</p>
+<?php $pageContent = ob_get_clean();
+require __DIR__ . '/account_page.php'; ?>

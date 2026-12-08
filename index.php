@@ -10,10 +10,25 @@ header('Referrer-Policy: no-referrer');
 header('X-Content-Type-Options: nosniff');
 $C = require __DIR__ . '/config.php';
 // PostgreSQL (Supabase). Use a conexão "Session pooler" (porta 5432) ou a direta.
+$measureLoad = ($_GET['medir'] ?? '') === '1'
+    && in_array($_SERVER['REMOTE_ADDR'] ?? '', ['127.0.0.1', '::1', '::ffff:127.0.0.1'], true)
+    && isset($_SESSION['uid'])
+    && in_array($_GET['p'] ?? '', ['faq', 'painel'], true)
+    && $_SERVER['REQUEST_METHOD'] === 'GET';
+function recordLoadTime(string $metric, int $start): void
+{
+    global $measureLoad;
+    if ($measureLoad) {
+        $duration = number_format((hrtime(true) - $start) / 1000000, 3, '.', '');
+        header("Server-Timing: {$metric};dur={$duration}", false);
+    }
+}
+$connectionStart = hrtime(true);
 $db = new PDO($C['db']['dsn'], $C['db']['user'], $C['db']['pass'], [
     PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
     PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
 ]);
+recordLoadTime('conexao', $connectionStart);
 $p = is_string($_GET['p'] ?? null) ? $_GET['p'] : 'splash';
 $err = '';
 $POST = $_SERVER['REQUEST_METHOD'] === 'POST';
@@ -38,7 +53,10 @@ function csrf()
 }
 function chk()
 {
-    if (!hash_equals($_SESSION['csrf'] ?? '', $_POST['csrf'] ?? '')) {
+    $expected = $_SESSION['csrf'] ?? '';
+    $provided = $_POST['csrf'] ?? null;
+    if (!is_string($provided) || $expected === '' || !hash_equals($expected, $provided)) {
+        http_response_code(403);
         die('CSRF inválido');
     }
 }
@@ -64,7 +82,9 @@ function form($in, $btn)
         "<button class=\"btn\">$btn</button></form>";
 }
 
-function enviar($to, $sub, $body)
+require_once __DIR__ . '/app/services/EmailTemplate.php';
+
+function enviar($to, $sub, $body, $replyTo = null)
 {
     global $C;
     try {
@@ -85,7 +105,14 @@ function enviar($to, $sub, $body)
         $m->setFrom($C['from'], 'Fluxon Analytics');
         $m->addAddress($to);
         $m->Subject = $sub;
-        $m->Body = $body;
+        if ($replyTo !== null) $m->addReplyTo($replyTo);
+        if (is_array($body)) {
+            $m->isHTML(true);
+            $m->Body = $body['html'];
+            $m->AltBody = $body['text'];
+        } else {
+            $m->Body = $body;
+        }
         return $m->send();
     } catch (Throwable $e) {
         error_log(
@@ -121,7 +148,7 @@ function inicia2fa($uid)
         !enviar(
             $q->fetch()['email'],
             'Seu código de verificação Fluxon',
-            "Código: $cod (válido por 10 minutos)",
+            EmailTemplate::security('access', $cod),
         )
     ) {
         $db->prepare(
@@ -194,7 +221,7 @@ function view($t, $b)
     if (in_array($p, ['painel', 'cadastros', 'extrato', 'movimentacao'], true)) {
         $styles[] = 'finance';
     }
-    if (in_array($p, ['painel', 'cadastros', 'extrato', 'movimentacao', 'perfil'], true)) {
+    if (in_array($p, ['painel', 'cadastros', 'extrato', 'movimentacao', 'perfil', 'avaliacao', 'suporte', 'faq', 'sobre'], true)) {
         $styles[] = 'dashboard';
     }
     if ($p === 'perfil') {
@@ -393,6 +420,7 @@ switch ($p) {
                 session_regenerate_id(true);
                 unset($_SESSION['pre']);
                 $_SESSION['uid'] = $uid;
+                $_SESSION['mostrar_boas_vindas'] = true;
                 $_SESSION['versao_sessao'] = (int) $v->fetchColumn();
                 go('painel');
             }
@@ -414,11 +442,14 @@ switch ($p) {
                 if ($limit->rowCount() === 1) {
                     $tk = bin2hex(random_bytes(32));
                     token($u['id'], 'reset', $tk);
-                    enviar(
+                    if (!enviar(
                         $u['email'],
                         'Recuperação de senha Fluxon',
-                        "Redefina sua senha (link válido por 1 hora):\n{$C['base']}?p=redefinir&t=$tk",
-                    );
+                        EmailTemplate::security('reset', $C['base'] . '?p=redefinir&t=' . $tk),
+                    )) {
+                        $db->prepare("UPDATE tokens SET usado=1 WHERE user_id=? AND tipo='reset' AND hash=?")
+                            ->execute([$u['id'], hash('sha256',$tk)]);
+                    }
                 }
             }
             flash('ok', 'Se o e-mail existir, enviamos o link de recuperação.');

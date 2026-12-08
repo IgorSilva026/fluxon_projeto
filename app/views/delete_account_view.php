@@ -1,17 +1,18 @@
 <?php ob_start(); ?>
 <p><a href="?p=painel">Voltar ao painel</a> · <a href="?p=suporte">Fale conosco</a></p>
 <h2>Antes de sair</h2>
-<p>Manter sua conta permite conservar seus dados de perfil, sua foto, suas preferências e sua avaliação. Você pode
+<p>Manter sua conta permite conservar seus dados de perfil, sua foto, suas preferências. Você pode
     atualizar os dados opcionais ou remover sua foto sem excluir a conta. Notificações financeiras ainda não são
     enviadas nesta versão.</p>
 <p>A decisão é sua. Você pode cancelar a solicitação ou continuar com a exclusão.</p>
 <h2>O que será excluído</h2>
 <p>A confirmação remove permanentemente do banco ativo seu cadastro, hash de senha, vínculo com o Google, perfil e foto,
-    preferências, avaliação e tokens de acesso/recuperação. Sua conta Google e sua caixa de e-mail não serão excluídas.
+    preferências, avaliações históricas ainda existentes no banco e tokens de acesso/recuperação. Sua conta Google e sua caixa de e-mail não serão excluídas.
 </p>
 <p>Após a exclusão, esta aplicação não oferece recuperação da conta. Todas as sessões perderão acesso às áreas
     protegidas. Mensagens já entregues e cópias de segurança externas não são apagadas automaticamente por essa
     operação; para dúvidas, contate a equipe.</p>
+<p>Avaliações enviadas por e-mail à equipe não são apagadas automaticamente. Solicite a exclusão dessas mensagens pelo suporte.</p>
 <h2>1. Receber código de confirmação</h2>
 <form method="post">
     <input type="hidden" name="csrf" value="<?= e(
