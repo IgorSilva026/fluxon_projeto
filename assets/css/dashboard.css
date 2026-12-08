@@ -4,7 +4,8 @@ body.fluxon-wide:has(.dashboard-shell) > .col {width:100%;max-width:none;margin:
 .dashboard-shell {width:100%;min-height:100vh}
 .dashboard-sidebar {width:240px;position:fixed;inset:0 auto 0 0;background:#173f40;color:#e1eeee;display:flex;flex-direction:column;overflow-y:auto;z-index:5}
 .dashboard-brand {display:flex;align-items:center;gap:12px;padding:24px;text-decoration:none;color:#c7ff38;font-weight:800;letter-spacing:2px;border-bottom:1px solid #ffffff25}
-.dashboard-brand b,.dashboard-user>b {display:grid;place-items:center;background:#c7ff38;color:#173f40;border-radius:7px;width:32px;height:32px;flex-shrink:0}
+.dashboard-brand img {display:block;width:32px;height:32px;object-fit:contain;border-radius:7px;flex-shrink:0}
+.dashboard-user>b {display:grid;place-items:center;background:#c7ff38;color:#173f40;border-radius:7px;width:32px;height:32px;flex-shrink:0}
 .dashboard-sidebar nav {padding:18px 12px}
 .dashboard-sidebar nav a {display:block;padding:13px 12px;margin-bottom:5px;color:inherit;text-decoration:none;border-radius:9px;font-size:calc(14px * var(--texto-escala));overflow-wrap:anywhere}
 .dashboard-sidebar nav a[aria-current] {background:#2a5544;color:#c7ff38;border-left:3px solid #c7ff38;font-weight:700}

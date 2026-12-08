@@ -37,7 +37,8 @@ ob_start();
 <div class="settings-shell">
     <aside class="sidebar">
         <a class="brand" href="?p=painel">
-            <b>F</b> FLUXON
+            <img class="brand__logo" src="assets/icons/logo_sem_nome.ico" alt="" aria-hidden="true">
+            FLUXON
         </a>
 
         <nav aria-label="Menu principal">

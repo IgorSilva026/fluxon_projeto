@@ -5,7 +5,7 @@ $shellInitial = function_exists('mb_strtoupper') ? mb_strtoupper($shellInitial,'
 <div class="dashboard-shell">
     <a href="#finance-main" class="skip">Pular para o conteúdo</a>
     <aside class="dashboard-sidebar">
-        <a class="dashboard-brand" href="?p=painel"><b>F</b> FLUXON</a>
+        <a class="dashboard-brand" href="?p=painel"><img src="assets/icons/logo_sem_nome.ico" alt="" aria-hidden="true"> FLUXON</a>
         <nav aria-label="Menu principal">
             <a href="?p=painel" <?= $p==='painel'?'aria-current="page"':'' ?>>⊞ &nbsp; Dashboard</a>
             <a href="?p=extrato" <?= $p==='extrato'?'aria-current="page"':'' ?>>↕ &nbsp; Fluxo de Caixa / Extrato</a>

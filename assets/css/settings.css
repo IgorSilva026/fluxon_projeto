@@ -43,15 +43,16 @@ a {
   color: #c7ff38;
   font-weight: bold;
 }
-.brand b,
+.brand__logo,
 .sidebar-user > b {
   display: grid;
   place-items: center;
-  background: #c7ff38;
-  color: #173f40;
-  border-radius: 6px;
   width: 25px;
   height: 25px;
+  flex-shrink: 0;
+}
+.brand__logo {
+  object-fit: contain;
 }
 .sidebar nav {
   padding: 16px 12px;
