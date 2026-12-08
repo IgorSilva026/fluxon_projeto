@@ -54,3 +54,9 @@ Os códigos de segurança, a recuperação de senha e a confirmação de exclus�
 5. Atualize a página com Ctrl+F5. Envie uma avaliação fictícia e confira a caixa institucional e o Reply-To. A confirmação em tela significa aceitação pelo servidor SMTP, não garante entrega na caixa de entrada.
 
 Execute `composer test`: inclui validação do fluxo de avaliação por e-mail e dos templates, sem enviar mensagens reais. Configure o SMTP para testar a entrega em sua máquina.
+As reservas são virtuais. O Fluxon não conecta bancos reais, movimenta dinheiro, paga tributos ou envia notificações agendadas. O disponível estimado não considera obrigações futuras que ainda não foram registradas.
+
+Mantenha `.env`, `config.local.php`, logs e `vendor/` fora do Git. O Apache deve aplicar as regras dos arquivos `.htaccess`. 
+
+**Equipe:** Igor Silva, Jeferson Rios Pereira e Deric Fahr Diniz.
+ 
