@@ -4,6 +4,7 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title><?= e($t) ?> · Fluxon</title>
+    <link rel="icon" type="image/x-icon" href="assets/icons/logo_sem_nome.ico?v=2">
     <?php if ($p === 'seguranca') $styles[] = 'dashboard'; ?>
     <?php foreach ($styles as $style): ?>
         <link rel="stylesheet" href="assets/css/<?= e($style) ?>.css">
